@@ -1,4 +1,108 @@
+// import React, { useState } from "react";
+// import {
+//   View,
+//   Text,
+//   TextInput,
+//   TouchableOpacity,
+//   ActivityIndicator,
+//   Alert,
+//   StyleSheet,
+// } from "react-native";
+// import { supabase } from "../config/supabase";
+
+// export default function LoginScreen({ onLoginSuccess }) {
+//   const [email, setEmail] = useState("");
+//   const [loading, setLoading] = useState(false);
+
+//   const handleLogin = async () => {
+//     if (!email) return Alert.alert("Error", "Masukkan email dulu!");
+//     setLoading(true);
+
+//     // Menggunakan maybeSingle() agar aman dan tidak bikin aplikasi crash
+//     const { data, error } = await supabase
+//       .from("profiles")
+//       .select("*")
+//       .eq("email", email.toLowerCase().trim())
+//       .maybeSingle();
+
+//     setLoading(false);
+
+//     if (error) {
+//       // INI AKAN MEMUNCULKAN ERROR ASLI DARI SUPABASE (Misal: masalah RLS/koneksi)
+//       console.log("Error Supabase:", error);
+//       Alert.alert("Database Error", error.message);
+//     } else if (!data) {
+//       // Jika datanya null (artinya email memang belum ada di tabel profiles)
+//       Alert.alert("Gagal", "Email tidak terdaftar di database baru!");
+//     } else {
+//       // Berhasil!
+//       console.log("Login Sukses:", data);
+//       onLoginSuccess(data);
+//     }
+//   };
+
+//   return (
+//     <View style={styles.container}>
+//       <Text style={styles.title}>Sewmate</Text>
+//       <Text style={styles.subtitle}>Bespoke Tailoring Management</Text>
+//       <TextInput
+//         style={styles.input}
+//         placeholder="Masukkan email (cth: kayla@test.com)"
+//         value={email}
+//         onChangeText={setEmail}
+//         autoCapitalize="none"
+//       />
+//       <TouchableOpacity
+//         style={styles.loginButton}
+//         onPress={handleLogin}
+//         disabled={loading}
+//       >
+//         {loading ? (
+//           <ActivityIndicator color="#fff" />
+//         ) : (
+//           <Text style={styles.buttonText}>LOGIN</Text>
+//         )}
+//       </TouchableOpacity>
+
+//       <TouchableOpacity onPress={() => navigation.navigate("Register")}>
+//         <Text style={styles.createAccountText}>Create Account</Text>
+//       </TouchableOpacity>
+//     </View>
+//   );
+// }
+
+// const styles = StyleSheet.create({
+//   container: {
+//     flex: 1,
+//     backgroundColor: "#fff",
+//     alignItems: "center",
+//     justifyContent: "center",
+//     padding: 25,
+//   },
+//   title: { fontSize: 32, fontWeight: "bold", color: "#A02040" },
+//   subtitle: { fontSize: 14, color: "#9FA5C0", marginBottom: 50 },
+//   input: {
+//     width: "100%",
+//     height: 55,
+//     backgroundColor: "#F4F5F7",
+//     borderRadius: 15,
+//     paddingHorizontal: 20,
+//     marginBottom: 15,
+//     borderWidth: 1,
+//     borderColor: "#E5E9F2",
+//   },
+//   loginButton: {
+//     width: "100%",
+//     height: 55,
+//     backgroundColor: "#A02040",
+//     borderRadius: 15,
+//     alignItems: "center",
+//     justifyContent: "center",
+//   },
+//   buttonText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+// });
 import React, { useState } from "react";
+import axios from "axios";
 import {
   View,
   Text,
@@ -7,93 +111,327 @@ import {
   ActivityIndicator,
   Alert,
   StyleSheet,
+  SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Switch,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../config/supabase";
 
-export default function LoginScreen({ onLoginSuccess }) {
+export default function LoginScreen({ navigation, onLoginSuccess }) {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [rememberDevice, setRememberDevice] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // const handleLogin = async () => {
+  //   if (!email) return Alert.alert("Perhatian", "Mohon masukkan email Anda.");
+  //   setLoading(true);
+
+  //   const { data, error } = await supabase
+  //     .from("profiles")
+  //     .select("*")
+  //     .eq("email", email.toLowerCase().trim())
+  //     .maybeSingle();
+
+  //   setLoading(false);
+  //   if (error) {
+  //     Alert.alert("Database Error", error.message);
+  //   } else if (!data) {
+  //     Alert.alert("Gagal", "Email tidak terdaftar.");
+  //   } else {
+  //     onLoginSuccess(data);
+  //   }
+  // };
+
   const handleLogin = async () => {
-    if (!email) return Alert.alert("Error", "Masukkan email dulu!");
+    if (!email || !password) {
+      return Alert.alert("Perhatian", "Isi email dan password!");
+    }
     setLoading(true);
 
-    // Menggunakan maybeSingle() agar aman dan tidak bikin aplikasi crash
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("email", email.toLowerCase().trim())
-      .maybeSingle();
+    try {
+      // 1. Kirim data ke FastAPI (Backend Python kamu)
+      const formData = new FormData();
+      formData.append("identifier", email); // Sesuai dengan main.py
+      formData.append("password", password);
 
-    setLoading(false);
+      // GANTI IP INI SESUAI IP LAPTOP KAMU (Cek ipconfig di CMD)
+      const response = await axios.post(
+        "http://192.168.0.107:8000/login",
+        formData,
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+        },
+      );
 
-    if (error) {
-      // INI AKAN MEMUNCULKAN ERROR ASLI DARI SUPABASE (Misal: masalah RLS/koneksi)
-      console.log("Error Supabase:", error);
-      Alert.alert("Database Error", error.message);
-    } else if (!data) {
-      // Jika datanya null (artinya email memang belum ada di tabel profiles)
-      Alert.alert("Gagal", "Email tidak terdaftar di database baru!");
-    } else {
-      // Berhasil!
-      console.log("Login Sukses:", data);
-      onLoginSuccess(data);
+      setLoading(false);
+
+      if (response.data.status === "success") {
+        // 2. Login Sukses!
+        Alert.alert("Berhasil", "Selamat datang " + response.data.user.name);
+        onLoginSuccess(response.data.user);
+      } else {
+        // 3. Pesan error dari Python (Bisa "User tidak ditemukan" atau "Password salah")
+        Alert.alert("Login Gagal", response.data.message);
+      }
+    } catch (error) {
+      setLoading(false);
+      console.log("Error API:", error);
+      Alert.alert(
+        "Error",
+        "Server tidak merespons. Pastikan python main.py nyala!",
+      );
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Sewmate</Text>
-      <Text style={styles.subtitle}>Bespoke Tailoring Management</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Masukkan email (cth: kayla@test.com)"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-      />
-      <TouchableOpacity
-        style={styles.loginButton}
-        onPress={handleLogin}
-        disabled={loading}
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.innerContainer}
       >
-        {loading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>LOGIN</Text>
-        )}
-      </TouchableOpacity>
-    </View>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {/* Header Bar */}
+          <View style={styles.topBar}>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={22} color="#2E3E5C" />
+            </TouchableOpacity>
+            <View style={styles.topBarCenter}>
+              <Text style={styles.brandText}>TAYLORMATE</Text>
+              <Text style={styles.screenTitle}>Sign In</Text>
+            </View>
+            <View style={{ width: 22 }} />
+          </View>
+
+          {/* Main Card */}
+          <View style={styles.card}>
+            <View style={styles.atelierHeader}>
+              <Text style={styles.atelierTag}>HAUTE COUTURE ATELIER</Text>
+              <Text style={styles.welcomeBack}>Welcome Back</Text>
+              <Text style={styles.atelierSub}>
+                Access your bespoke commissions & AI style.
+              </Text>
+            </View>
+
+            {/* CLIENT IDENTIFIER */}
+            <View style={styles.inputGroup}>
+              <View style={styles.labelRow}>
+                <Text style={styles.inputLabel}>CLIENT IDENTIFIER</Text>
+                <Text style={styles.helperText}>email or phone</Text>
+              </View>
+              <View style={styles.inputBox}>
+                <Ionicons
+                  name="mail-outline"
+                  size={18}
+                  color="#9FA5C0"
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="atelier@taylormate.com"
+                  placeholderTextColor="#C4C9D4"
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                />
+              </View>
+            </View>
+
+            {/* SECURITY KEY */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>SECURITY KEY</Text>
+              <View style={styles.inputBox}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color="#9FA5C0"
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="••••••••••••"
+                  placeholderTextColor="#C4C9D4"
+                  secureTextEntry
+                  value={password}
+                  onChangeText={setPassword}
+                />
+                <Ionicons name="eye-outline" size={18} color="#9FA5C0" />
+              </View>
+            </View>
+
+            {/* Forgot Password */}
+            <View style={styles.optionsRow}>
+              <TouchableOpacity
+                onPress={() => Alert.alert("Info", "Fitur Lupa Password")}
+              >
+                <Text style={styles.forgotText}>Forgot Password?</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Sign In Button */}
+            <TouchableOpacity
+              style={styles.signInButton}
+              onPress={handleLogin}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.signInText}>Sign In →</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Footer */}
+          <View style={styles.footerContainer}>
+            <Text style={styles.footerText}>
+              Don't have an atelier account?{" "}
+            </Text>
+            <TouchableOpacity onPress={() => navigation.navigate("Register")}>
+              <Text style={styles.createAccountText}>Create Account</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 25,
+  container: { flex: 1, backgroundColor: "#F9F6F6" },
+  innerContainer: { flex: 1 },
+  scrollContent: {
+    padding: 20,
+    paddingTop: 60, // Menambah jarak atas agar tidak terlalu mepet
+    paddingBottom: 40,
   },
-  title: { fontSize: 32, fontWeight: "bold", color: "#A02040" },
-  subtitle: { fontSize: 14, color: "#9FA5C0", marginBottom: 50 },
-  input: {
-    width: "100%",
-    height: 55,
-    backgroundColor: "#F4F5F7",
-    borderRadius: 15,
-    paddingHorizontal: 20,
-    marginBottom: 15,
+
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 30,
+  },
+  topBarCenter: { alignItems: "center" },
+
+  // Font diupdate supaya sama dengan Register
+  brandText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#642D40",
+    letterSpacing: 2,
+  },
+  screenTitle: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#2E3E5C",
+    marginTop: 5,
+  },
+
+  profileIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#F4E8EC",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  card: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 25,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+
+  atelierHeader: {
+    backgroundColor: "#F9F6F6",
+    padding: 15,
+    borderRadius: 14,
+    marginBottom: 25,
+  },
+  atelierTag: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: "#642D40",
+    letterSpacing: 1.5,
+    marginBottom: 4,
+  },
+  welcomeBack: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: "#2E3E5C",
+    marginBottom: 2,
+  }, // Font dibesarkan
+  atelierSub: { fontSize: 12, color: "#7D8597" },
+
+  // ... (Gunakan styling inputGroup sampai footer yang sama dengan RegisterScreen kamu)
+
+  inputGroup: { marginBottom: 15 },
+  inputLabel: {
+    fontSize: 10,
+    fontWeight: "bold",
+    color: "#7D8597",
+    letterSpacing: 1,
+    marginBottom: 5,
+  },
+  // Biar konsisten, pastikan styles di bawah ini sama persis dengan RegisterScreen
+  inputGroup: { marginBottom: 15 },
+  inputLabel: {
+    fontSize: 10,
+    fontWeight: "bold",
+    color: "#7D8597",
+    letterSpacing: 1,
+    marginBottom: 5,
+    marginTop: 12,
+  },
+  inputBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FBFBFC",
     borderWidth: 1,
     borderColor: "#E5E9F2",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 50,
   },
-  loginButton: {
-    width: "100%",
-    height: 55,
-    backgroundColor: "#A02040",
-    borderRadius: 15,
+  textInput: { flex: 1, fontSize: 14, color: "#2E3E5C" },
+  signInButton: {
+    backgroundColor: "#642D40",
+    height: 52,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
+    marginTop: 20,
+    elevation: 4,
   },
-  buttonText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  signInText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "bold",
+    letterSpacing: 0.5,
+  },
+  footerContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    marginTop: 25,
+  },
+  footerText: { fontSize: 12, color: "#7D8597" },
+  createAccountText: {
+    fontSize: 12,
+    color: "#642D40",
+    fontWeight: "bold",
+    textDecorationLine: "underline",
+  },
 });

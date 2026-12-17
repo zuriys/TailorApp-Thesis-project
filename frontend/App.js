@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"; //
 import LoginScreen from "./src/screens/LoginScreen";
 import CustomerHome from "./src/screens/customer/HomeScreen";
 import TailorDashboard from "./src/screens/tailor/DashboardScreen";
+import RegisterScreen from "./src/screens/RegisterScreen";
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -105,23 +106,21 @@ export default function App() {
       <NavigationContainer>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           {userSession == null ? (
-            // 1. Jika BELUM Login, tampilkan layar Login
-            <Stack.Screen name="Login">
-              {(props) => (
-                <LoginScreen
-                  {...props}
-                  onLoginSuccess={(data) => setUserSession(data)}
-                />
-              )}
-            </Stack.Screen>
+            <>
+              <Stack.Screen name="Login">
+                {(props) => (
+                  <LoginScreen
+                    {...props}
+                    onLoginSuccess={(data) => setUserSession(data)}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="Register" component={RegisterScreen} />
+            </>
+          ) : userSession.role === "tailor" ? (
+            <Stack.Screen name="TailorMain" component={TailorTabs} />
           ) : (
-            // 2. Jika SUDAH Login, pilih Main Menu berdasarkan Role
-            <Stack.Screen
-              name="MainApp"
-              component={
-                userSession.role === "tailor" ? TailorTabs : CustomerTabs
-              }
-            />
+            <Stack.Screen name="CustomerMain" component={CustomerTabs} />
           )}
         </Stack.Navigator>
       </NavigationContainer>

@@ -97,11 +97,13 @@ import io
 import pickle
 import numpy as np
 import tensorflow as tf
+import bcrypt # Import library untuk ngecek password
 from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form
 from supabase import create_client, Client
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+
 
 # 1. --- KONFIGURASI SUPABASE ---
 # MASUKKAN DATA DARI DASHBOARD SUPABASE KAMU DI SINI
@@ -187,7 +189,36 @@ async def get_recommendation(file: UploadFile = File(...)):
         "search_category": category,
         "results": rpc_response.data
     }
+    
+   
 
+
+@app.post("/login")
+async def login(identifier: str = Form(...), password: str = Form(...)):
+    # 1. Ambil data dengan .execute() saja, tanpa .maybeSingle()
+    response = supabase.from_("profiles") \
+        .select("*") \
+        .or_(f"email.eq.{identifier.lower().strip()},phone_number.eq.{identifier.strip()}") \
+        .execute()
+
+    # Supabase Python mengembalikan daftar (list) data
+    users = response.data
+    
+    # Cek apakah daftar user kosong
+    if not users or len(users) == 0:
+        return {"status": "error", "message": "User tidak ditemukan"}
+
+    # Ambil user pertama dari daftar
+    user = users[0]
+
+    # 2. Cek Password
+    # Pastikan password di database sama dengan input (untuk sekarang)
+    if str(user.get('password')) == str(password):
+        return {"status": "success", "user": user}
+    else:
+        return {"status": "error", "message": "Password salah"}
+    
+    
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
