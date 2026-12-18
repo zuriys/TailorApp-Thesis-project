@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../config/supabase";
+import axios from "axios";
 
 export default function RegisterScreen({ navigation }) {
   const [name, setName] = useState("");
@@ -23,34 +24,41 @@ export default function RegisterScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!name || !email || !password) {
-      return Alert.alert("Perhatian", "Semua kolom harus diisi!");
+    if (!name || !email || !password || !role) {
+      return Alert.alert("Perhatian", "Semua kolom wajib diisi!");
     }
 
     setLoading(true);
 
-    // Simpan data pendaftaran langsung ke tabel 'profiles' di Supabase
-    const { data, error } = await supabase
-      .from("profiles")
-      .insert([
-        {
-          name: name,
-          email: email.toLowerCase().trim(),
-          role: role,
-        },
-      ])
-      .select();
+    try {
+      // 1. Bungkus data (termasuk PASSWORD) untuk dikirim ke FastAPI
+      const formData = new FormData();
+      formData.append("role", role);
+      formData.append("name", name);
+      formData.append("email", email);
+      formData.append("password", password); // <--- PASSWORD DIKIRIM KE PYTHON DI SINI
 
-    setLoading(false);
+      // ⚠️ Pastikan IP-nya sesuai dengan IP laptop kamu
+      const BACKEND_URL = "http://192.168.0.107:8000/register";
 
-    if (error) {
-      Alert.alert("Registrasi Gagal", error.message);
-    } else {
-      Alert.alert(
-        "Berhasil!",
-        "Akun atelier kamu telah dibuat. Silakan Sign In.",
-        [{ text: "OK", onPress: () => navigation.goBack() }],
-      );
+      // 2. Kirim ke Backend Python
+      const response = await axios.post(BACKEND_URL, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      setLoading(false);
+
+      if (response.data.status === "success") {
+        Alert.alert("Berhasil!", "Akun berhasil dibuat. Silakan Sign In.", [
+          { text: "OK", onPress: () => navigation.goBack() },
+        ]);
+      } else {
+        Alert.alert("Registrasi Gagal", response.data.message);
+      }
+    } catch (error) {
+      setLoading(false);
+      console.log("Error Register:", error);
+      Alert.alert("Error", "Gagal terhubung ke server backend!");
     }
   };
 

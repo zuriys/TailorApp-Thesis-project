@@ -97,7 +97,7 @@ import io
 import pickle
 import numpy as np
 import tensorflow as tf
-import bcrypt # Import library untuk ngecek password
+import bcrypt 
 from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form
 from supabase import create_client, Client
@@ -191,32 +191,90 @@ async def get_recommendation(file: UploadFile = File(...)):
     }
     
    
+   
+   
+@app.post("/register")
+async def register(
+    role: str = Form(...),
+    name: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...)
+):
+    try:
+        clean_email = email.lower().strip()
+
+        # 1. Cek apakah email sudah pernah terdaftar sebelumnya
+        check_user = supabase.from_("profiles") \
+            .select("*") \
+            .eq("email", clean_email) \
+            .execute()
+        
+        if check_user.data and len(check_user.data) > 0:
+            return {"status": "error", "message": "Email sudah terdaftar. Silakan gunakan email lain."}
+
+        # 2. Hashing Password menggunakan Bcrypt (Keamanan Skripsi)
+        salt = bcrypt.gensalt()
+        hashed_password = bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
+
+        # 3. Masukkan data ke tabel 'profiles' di Supabase
+        new_user_data = {
+            "name": name,
+            "email": clean_email,
+            "password": hashed_password,
+            "role": role.lower().strip() # pastikan 'customer' atau 'tailor'
+        }
+
+        response = supabase.table("profiles").insert(new_user_data).execute()
+
+        return {
+            "status": "success", 
+            "message": "Akun berhasil didaftarkan!",
+            "user": response.data
+        }
+
+    except Exception as e:
+        return {"status": "error", "message": "Terjadi kesalahan server: " + str(e)}   
+   
+   
+   
+
 
 
 @app.post("/login")
 async def login(identifier: str = Form(...), password: str = Form(...)):
-    # 1. Ambil data dengan .execute() saja, tanpa .maybeSingle()
-    response = supabase.from_("profiles") \
-        .select("*") \
-        .or_(f"email.eq.{identifier.lower().strip()},phone_number.eq.{identifier.strip()}") \
-        .execute()
+    try:
+        # 1. Cari user berdasarkan Email ATAU Nomor Telepon
+        response = supabase.from_("profiles") \
+            .select("*") \
+            .or_(f"email.eq.{identifier.lower().strip()},phone_number.eq.{identifier.strip()}") \
+            .execute()
 
-    # Supabase Python mengembalikan daftar (list) data
-    users = response.data
+        users = response.data
+        if not users or len(users) == 0:
+            return {"status": "error", "message": "User tidak ditemukan"}
+
+        user = users[0]
+        db_password_hash = user.get('password')
+
+        # Cek jika user belum punya password di database
+        if not db_password_hash:
+            return {"status": "error", "message": "Password belum diatur di database"}
+
+        # 2. PROSES PENGECEKAN BCRYPT
+        # Mengubah password input (string) dan hash dari DB (string) menjadi bytes, lalu dicocokkan
+        user_bytes = password.encode('utf-8')
+        hash_bytes = db_password_hash.encode('utf-8')
+
+        if bcrypt.checkpw(user_bytes, hash_bytes):
+            return {"status": "success", "user": user}
+        else:
+            return {"status": "error", "message": "Password salah"}
+
+    except Exception as e:
+        print(f"Error Login: {str(e)}")
+        return {"status": "error", "message": "Terjadi kesalahan pada server"}
     
-    # Cek apakah daftar user kosong
-    if not users or len(users) == 0:
-        return {"status": "error", "message": "User tidak ditemukan"}
-
-    # Ambil user pertama dari daftar
-    user = users[0]
-
-    # 2. Cek Password
-    # Pastikan password di database sama dengan input (untuk sekarang)
-    if str(user.get('password')) == str(password):
-        return {"status": "success", "user": user}
-    else:
-        return {"status": "error", "message": "Password salah"}
+    
     
     
 if __name__ == "__main__":
