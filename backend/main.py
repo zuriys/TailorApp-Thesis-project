@@ -139,7 +139,7 @@ def process_img(image_bytes):
 
 # 3. --- ENDPOINT UNTUK TAILOR (UPLOAD PRODUK) ---
 @app.post("/tailor/upload")
-async def upload_product(name: str = Form(...), tailor_id: str = Form(...), file: UploadFile = File(...)):
+async def upload_product(name: str = Form(...), id_user: str = Form(...), file: UploadFile = File(...)):
     contents = await file.read()
     
     # AI Beraksi: Ambil Kategori & Vektor
@@ -149,14 +149,14 @@ async def upload_product(name: str = Form(...), tailor_id: str = Form(...), file
     vector = vector_model.predict(input_data)[0].tolist()
 
     # Simpan File Fisik ke Supabase Storage (Bucket: product-images)
-    filename = f"{tailor_id}_{os.urandom(4).hex()}.jpg"
+    filename = f"{id_user}_{os.urandom(4).hex()}.jpg"
     supabase.storage.from_("product-images").upload(filename, contents)
     img_url = supabase.storage.from_("product-images").get_public_url(filename)
 
     # Simpan Data ke Tabel 'products'
     data = {
         "name": name,
-        "tailor_id": tailor_id,
+        "id_user": id_user,
         "kategori": category,
         "image_url": img_url,
         "embedding": vector
