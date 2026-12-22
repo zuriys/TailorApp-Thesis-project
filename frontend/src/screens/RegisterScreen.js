@@ -15,6 +15,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../config/supabase";
 import axios from "axios";
+import { BACKEND_URL } from "../config/api";
 
 export default function RegisterScreen({ navigation }) {
   const [name, setName] = useState("");
@@ -39,10 +40,10 @@ export default function RegisterScreen({ navigation }) {
       formData.append("password", password); // <--- PASSWORD DIKIRIM KE PYTHON DI SINI
 
       // ⚠️ Pastikan IP-nya sesuai dengan IP laptop kamu
-      const BACKEND_URL = "http://192.168.0.107:8000/register";
+      // const BACKEND_URL = "http://192.168.0.101:8000/register";
 
       // 2. Kirim ke Backend Python
-      const response = await axios.post(BACKEND_URL, formData, {
+      const response = await axios.post(`${BACKEND_URL}/register`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
