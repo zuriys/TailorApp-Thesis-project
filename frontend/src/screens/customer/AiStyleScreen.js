@@ -41,7 +41,7 @@ export default function AiStyleScreen() {
     setResults([]);
 
     // GANTI IP INI DENGAN IP LAPTOP KAMU (Hasil ipconfig)
-    const BACKEND_URL = "http://192.168.0.107:8000/customer/recommend";
+    const BACKEND_URL = "http://192.168.0.101:8000/customer/recommend";
 
     let formData = new FormData();
     formData.append("file", {

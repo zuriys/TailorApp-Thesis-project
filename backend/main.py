@@ -138,32 +138,80 @@ def process_img(image_bytes):
     return np.expand_dims(img_array, axis=0)
 
 # 3. --- ENDPOINT UNTUK TAILOR (UPLOAD PRODUK) ---
+# @app.post("/tailor/upload")
+# async def upload_product(name: str = Form(...), id_user: str = Form(...), file: UploadFile = File(...)):
+#     contents = await file.read()
+    
+#     # AI Beraksi: Ambil Kategori & Vektor
+#     input_data = process_img(contents)
+#     preds = model.predict(input_data)
+#     category = le.classes_[np.argmax(preds[0])]
+#     vector = vector_model.predict(input_data)[0].tolist()
+
+#     # Simpan File Fisik ke Supabase Storage (Bucket: product-images)
+#     filename = f"{id_user}_{os.urandom(4).hex()}.jpg"
+#     supabase.storage.from_("product-images").upload(filename, contents)
+#     img_url = supabase.storage.from_("product-images").get_public_url(filename)
+
+#     # Simpan Data ke Tabel 'products'
+#     data = {
+#         "name": name,
+#         "id_user": id_user,
+#         "kategori": category,
+#         "image_url": img_url,
+#         "embedding": vector
+#     }
+#     supabase.table("products").insert(data).execute()
+
+#     return {"message": "Sukses!", "kategori_terdeteksi": category, "url": img_url}
+
+
+
+
 @app.post("/tailor/upload")
 async def upload_product(name: str = Form(...), id_user: str = Form(...), file: UploadFile = File(...)):
-    contents = await file.read()
-    
-    # AI Beraksi: Ambil Kategori & Vektor
-    input_data = process_img(contents)
-    preds = model.predict(input_data)
-    category = le.classes_[np.argmax(preds[0])]
-    vector = vector_model.predict(input_data)[0].tolist()
+    try:
+        print("1. Menerima file dari HP...")
+        contents = await file.read()
+        print(f"   -> Nama Produk: {name}, ID User: {id_user}, Ukuran File: {len(contents)} bytes")
+        
+        # A. AI Beraksi: Ambil Kategori & Vektor
+        print("2. Menjalankan model AI (EfficientNet)...")
+        input_data = process_img(contents)
+        preds = model.predict(input_data)
+        category = le.classes_[np.argmax(preds[0])]
+        vector = vector_model.predict(input_data)[0].tolist()
+        print(f"   -> Kategori Terdeteksi: {category}, Panjang Vektor: {len(vector)}")
 
-    # Simpan File Fisik ke Supabase Storage (Bucket: product-images)
-    filename = f"{id_user}_{os.urandom(4).hex()}.jpg"
-    supabase.storage.from_("product-images").upload(filename, contents)
-    img_url = supabase.storage.from_("product-images").get_public_url(filename)
+        # B. Simpan File Fisik ke Supabase Storage
+        filename = f"{id_user}_{os.urandom(4).hex()}.jpg"
+        print(f"3. Mengunggah foto ke Supabase Storage dengan nama: {filename}...")
+        
+        storage_response = supabase.storage.from_("product-images").upload(filename, contents)
+        print(f"   -> Respon Storage: {storage_response}")
+        
+        img_url = supabase.storage.from_("product-images").get_public_url(filename)
+        print(f"   -> URL Foto: {img_url}")
 
-    # Simpan Data ke Tabel 'products'
-    data = {
-        "name": name,
-        "id_user": id_user,
-        "kategori": category,
-        "image_url": img_url,
-        "embedding": vector
-    }
-    supabase.table("products").insert(data).execute()
+        # C. Simpan Data ke Tabel 'products'
+        print("4. Menyimpan data teks & vektor ke tabel 'products'...")
+        data = {
+            "name": name,
+            "id_user": id_user,
+            "kategori": category,
+            "image_url": img_url,
+            "embedding": vector
+        }
+        db_response = supabase.table("products").insert(data).execute()
+        print(f"   -> Respon Database: {db_response}")
 
-    return {"message": "Sukses!", "kategori_terdeteksi": category, "url": img_url}
+        print("5. UPLOAD SELESAI DENGAN SUKSES!")
+        return {"status": "success", "message": "Sukses!", "kategori_terdeteksi": category, "url": img_url}
+
+    except Exception as e:
+        print(f"❌ TERJADI ERROR DI BAGIAN BACKEND: {str(e)}")
+        return {"status": "error", "message": str(e)}
+
 
 # 4. --- ENDPOINT UNTUK CUSTOMER (CARI REKOMENDASI) ---
 @app.post("/customer/recommend")
