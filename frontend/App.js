@@ -8,54 +8,103 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 // Import Halaman
 import LoginScreen from "./src/screens/LoginScreen";
-import CustomerHome from "./src/screens/customer/HomeScreen";
 import TailorDashboard from "./src/screens/tailor/DashboardScreen";
 import RegisterScreen from "./src/screens/RegisterScreen";
 import UploadProductScreen from "./src/screens/tailor/UploadProductScreen";
+import PortfolioScreen from "./src/screens/tailor/PortfolioScreen"; // Kita buat bsk/nanti
+import TailorProfileScreen from "./src/screens/tailor/ProfileScreen"; // Kita buat sekarang
+import ClientListScreen from "./src/screens/tailor/ClientListScreen";
+
+import AiStyleScreen from "./src/screens/customer/AiStyleScreen";
+import CustomerHome from "./src/screens/customer/HomeScreen";
+import ExploreScreen from "./src/screens/customer/ExploreScreen"; // Buat file ini!
+import OrdersScreen from "./src/screens/customer/OrdersScreen"; // Buat file ini!
+import CustomerProfileScreen from "./src/screens/customer/ProfileScreen"; // Buat file ini!
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 const TailorStack = createStackNavigator(); // <--- STACK KHUSUS TAILOR
 
 // --- Navigasi Bawah Customer (Kayla) ---
+
 function CustomerTabs() {
   return (
     <Tab.Navigator
-      screenOptions={{ tabBarActiveTintColor: "#A02040", headerShown: false }}
+      screenOptions={{
+        tabBarActiveTintColor: "#642D40",
+        tabBarInactiveTintColor: "#9FA5C0",
+        headerShown: false,
+        tabBarStyle: {
+          height: 65,
+          paddingBottom: 10,
+          paddingTop: 10,
+          backgroundColor: "#FFFFFF",
+        },
+      }}
     >
       <Tab.Screen
-        name="Dashboard"
+        name="Home"
         component={CustomerHome}
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="grid-outline" size={22} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "grid" : "grid-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
+
       <Tab.Screen
-        name="Orders"
-        component={CustomerHome}
+        name="Tailors"
+        component={ExploreScreen}
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="receipt-outline" size={22} color={color} />
+          tabBarLabel: "Tailors",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "people" : "people-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
+
       <Tab.Screen
         name="AI Style"
-        component={CustomerHome}
+        component={AiStyleScreen}
         options={{
           tabBarIcon: ({ color }) => (
-            <Ionicons name="sparkles-outline" size={22} color={color} />
+            <Ionicons name="sparkles" size={24} color={color} />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="Orders"
+        component={OrdersScreen}
+        options={{
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "receipt" : "receipt-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
       <Tab.Screen
         name="Profile"
-        component={CustomerHome}
+        component={CustomerProfileScreen} // Arahkan ke file yang benar
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="person-outline" size={22} color={color} />
+          tabBarLabel: "Profile",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person" : "person-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
@@ -66,32 +115,88 @@ function CustomerTabs() {
 function TailorTabs() {
   return (
     <Tab.Navigator
-      screenOptions={{ tabBarActiveTintColor: "#A02040", headerShown: false }}
+      screenOptions={{
+        // Warna saat menu diklik (Burgundy Mewah)
+        tabBarActiveTintColor: "#642D40",
+        // Warna saat menu sedang tidak aktif (Abu-abu)
+        tabBarInactiveTintColor: "#9FA5C0",
+        // Hilangkan header bawaan Expo yang kaku
+        headerShown: false,
+        // Pengaturan gaya bar bawah
+        tabBarStyle: {
+          height: 65,
+          paddingBottom: 10,
+          paddingTop: 10,
+          backgroundColor: "#FFFFFF",
+          borderTopWidth: 1,
+          borderTopColor: "#F0F0F0",
+        },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: "600",
+        },
+      }}
     >
+      {/* 1. Dashboard: Metrik & Antrean Ringkas */}
       <Tab.Screen
         name="Dashboard"
         component={TailorDashboard}
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="speedometer-outline" size={22} color={color} />
+          tabBarLabel: "Dashboard",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "grid" : "grid-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
+
+      {/* 2. Orders: Daftar Pesanan Masuk secara Detail */}
       <Tab.Screen
-        name="Orders"
-        component={TailorDashboard}
+        name="Portfolio"
+        component={PortfolioScreen} // Sementara arahkan ke dashboard jika belum ada file khusus
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="list-outline" size={22} color={color} />
+          tabBarLabel: "Portfolio",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "list" : "list-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
+
+      {/* 3. Clients: Daftar Pelanggan Terdaftar */}
       <Tab.Screen
         name="Clients"
-        component={TailorDashboard}
+        component={ClientListScreen} // Arahkan ke file ClientListScreen.js
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="people-outline" size={22} color={color} />
+          tabBarLabel: "Clients",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "people" : "people-outline"}
+              size={22}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      {/* 4. Profile: Identitas Atelier & Logout */}
+      <Tab.Screen
+        name="Profile"
+        component={TailorProfileScreen} // Arahkan ke file TailorProfileScreen.js
+        options={{
+          tabBarLabel: "Profile",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person-circle" : "person-circle-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
