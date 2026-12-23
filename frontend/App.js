@@ -14,12 +14,14 @@ import UploadProductScreen from "./src/screens/tailor/UploadProductScreen";
 import PortfolioScreen from "./src/screens/tailor/PortfolioScreen"; // Kita buat bsk/nanti
 import TailorProfileScreen from "./src/screens/tailor/ProfileScreen"; // Kita buat sekarang
 import ClientListScreen from "./src/screens/tailor/ClientListScreen";
+import ClientDetailScreen from "./src/screens/tailor/ClientDetailScreen";
 
 import AiStyleScreen from "./src/screens/customer/AiStyleScreen";
 import CustomerHome from "./src/screens/customer/HomeScreen";
 import ExploreScreen from "./src/screens/customer/ExploreScreen"; // Buat file ini!
 import OrdersScreen from "./src/screens/customer/OrdersScreen"; // Buat file ini!
-import CustomerProfileScreen from "./src/screens/customer/ProfileScreen"; // Buat file ini!
+import CustomerProfileScreen from "./src/screens/customer/ProfileScreen";
+// Buat file ini!
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -212,6 +214,14 @@ function TailorNavigator() {
       <TailorStack.Screen
         name="UploadProductScreen"
         component={UploadProductScreen}
+      />
+      <TailorStack.Screen
+        name="ClientListScreen"
+        component={ClientListScreen}
+      />
+      <TailorStack.Screen
+        name="ClientDetailScreen"
+        component={ClientDetailScreen}
       />
     </TailorStack.Navigator>
   );
