@@ -193,7 +193,7 @@ function TailorTabs() {
           tabBarLabel: "Profile",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "person-circle" : "person-circle-outline"}
+              name={focused ? "person" : "person-outline"}
               size={22}
               color={color}
             />
