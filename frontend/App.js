@@ -14,7 +14,6 @@ import UploadProductScreen from "./src/screens/tailor/UploadProductScreen";
 import PortfolioScreen from "./src/screens/tailor/PortfolioScreen"; // Kita buat bsk/nanti
 import TailorProfileScreen from "./src/screens/tailor/ProfileScreen"; // Kita buat sekarang
 import ClientListScreen from "./src/screens/tailor/ClientListScreen";
-import ClientDetailScreen from "./src/screens/tailor/ClientDetailScreen";
 
 import AiStyleScreen from "./src/screens/customer/AiStyleScreen";
 import CustomerHome from "./src/screens/customer/HomeScreen";
@@ -218,10 +217,6 @@ function TailorNavigator() {
       <TailorStack.Screen
         name="ClientListScreen"
         component={ClientListScreen}
-      />
-      <TailorStack.Screen
-        name="ClientDetailScreen"
-        component={ClientDetailScreen}
       />
     </TailorStack.Navigator>
   );
