@@ -495,7 +495,7 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.signInText}>Sign In →</Text>
+                <Text style={styles.signInText}>Sign In </Text>
               )}
             </TouchableOpacity>
           </View>

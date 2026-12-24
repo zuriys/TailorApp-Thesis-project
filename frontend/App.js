@@ -14,6 +14,7 @@ import UploadProductScreen from "./src/screens/tailor/UploadProductScreen";
 import PortfolioScreen from "./src/screens/tailor/PortfolioScreen"; // Kita buat bsk/nanti
 import TailorProfileScreen from "./src/screens/tailor/ProfileScreen"; // Kita buat sekarang
 import ClientListScreen from "./src/screens/tailor/ClientListScreen";
+import OrderApprovalScreen from "./src/screens/tailor/OrderApprovalScreen";
 
 import AiStyleScreen from "./src/screens/customer/AiStyleScreen";
 import CustomerHome from "./src/screens/customer/HomeScreen";
@@ -95,6 +96,7 @@ function CustomerTabs() {
           ),
         }}
       />
+
       <Tab.Screen
         name="Profile"
         component={CustomerProfileScreen} // Arahkan ke file yang benar
@@ -170,6 +172,22 @@ function TailorTabs() {
         }}
       />
 
+      <Tab.Screen
+        name="Orders"
+        component={OrderApprovalScreen}
+        options={{
+          headerShown: false,
+          tabBarLabel: "Orders",
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "receipt" : "receipt-outline"}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
       {/* 3. Clients: Daftar Pelanggan Terdaftar */}
       <Tab.Screen
         name="Clients"
@@ -217,6 +235,11 @@ function TailorNavigator() {
       <TailorStack.Screen
         name="ClientListScreen"
         component={ClientListScreen}
+      />
+      <Stack.Screen
+        name="OrderApproval"
+        component={OrderApprovalScreen}
+        options={{ headerShown: false }}
       />
     </TailorStack.Navigator>
   );
