@@ -30,13 +30,27 @@
 // import { Ionicons } from "@expo/vector-icons";
 
 // // ============================================================
-// // KONFIGURASI ALUR DUA ARAH
+// // KONFIGURASI ALUR DUA ARAH & PRODUKSI
 // // ============================================================
 // const PRODUCT_TAILOR_FK = "id_user"; // FK pemilik tailor di public.products -> profiles.id
 
 // const WAITING_CUSTOMER_STATUS = "waiting_customer";
 // const WAITING_CUSTOMER_STEP = 0; // belum masuk Antrean Produksi sebelum disetujui customer
 // const REJECTED_ORDER_STATUS = "rejected";
+
+// // Selaras dengan urutan step 1–10 di DashboardScreen.js & CustomerOrdersScreen.js
+// const PROGRESS_STEPS = [
+//   "Pesanan Diterima",
+//   "Pengukuran Badan",
+//   "Desain & Persiapan Bahan",
+//   "Pembuatan Pola",
+//   "Pemotongan Kain",
+//   "Proses Penjahitan",
+//   "Pengepasan Pakaian",
+//   "Kontrol Kualitas & Finishing",
+//   "Siap Diambil",
+//   "Pesanan Selesai",
+// ];
 
 // // ============================================================
 // // KOLOM SUPABASE
@@ -64,7 +78,8 @@
 // const TABS = [
 //   { key: "pending", label: "Menunggu" },
 //   { key: "waiting_customer", label: "Konfirmasi Customer" },
-//   { key: "approved", label: "Disetujui" },
+//   { key: "active", label: "Dikerjakan" },
+//   { key: "completed", label: "Selesai" },
 //   { key: "rejected", label: "Ditolak/Batal" },
 //   { key: "all", label: "Semua" },
 // ];
@@ -160,12 +175,51 @@
 //   return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
 // };
 
+// const handleRevisePrice = async (orderId, newPriceRaw, newTailorNote) => {
+//   const cleaned = Number(String(newPriceRaw).replace(/[^0-9]/g, ""));
+//   if (!Number.isFinite(cleaned) || cleaned <= 0) {
+//     Alert.alert("Harga Tidak Valid", "Masukkan nominal harga yang benar.");
+//     return;
+//   }
+
+//   const { error } = await supabase
+//     .from("orders")
+//     .update({
+//       total_price: cleaned,
+//       tailor_note: newTailorNote?.trim() || null,
+//       // tetap di waiting_customer supaya customer menyetujui harga akhir di app
+//       status: "waiting_customer",
+//     })
+//     .eq("id", orderId);
+
+//   if (error) {
+//     Alert.alert("Gagal Memperbarui Harga", error.message);
+//     return;
+//   }
+
+//   Alert.alert("Terkirim", "Revisi harga sudah dikirim ke customer.");
+//   // panggil ulang fungsi refresh/fetch orders kamu di sini
+// };
+
 // const countFilledMeasurements = (measurement) => {
 //   if (!measurement) return 0;
 //   return MEASUREMENT_FIELDS.filter((f) => {
 //     const val = measurement[f.key];
 //     return val !== null && val !== undefined && String(val).trim() !== "";
 //   }).length;
+// };
+
+// const getSafeStep = (step) => {
+//   const num = Number(step);
+//   if (!Number.isFinite(num) || num < 1) return 1;
+//   return Math.min(Math.round(num), PROGRESS_STEPS.length);
+// };
+
+// // Sinkron dengan CHECK constraint orders_status_check di Supabase
+// const getStatusForStep = (step) => {
+//   if (step <= 1) return "approved";
+//   if (step >= PROGRESS_STEPS.length) return "completed";
+//   return "in_progress";
 // };
 
 // const getStatusMeta = (status) => {
@@ -194,27 +248,24 @@
 //       "in_progress",
 //       "processing",
 //       "diproses",
-//       "completed",
-//       "done",
-//       "selesai",
 //     ].includes(s)
 //   ) {
-//     const labelMap = {
-//       approved: "Disetujui",
-//       accepted: "Disetujui",
-//       diterima: "Disetujui",
-//       in_progress: "Dikerjakan",
-//       processing: "Diproses",
-//       diproses: "Diproses",
-//       completed: "Selesai",
-//       done: "Selesai",
-//       selesai: "Selesai",
-//     };
 //     return {
-//       label: labelMap[s] || "Disetujui",
+//       label:
+//         s === "approved" || s === "accepted" || s === "diterima"
+//           ? "Disetujui"
+//           : "Dikerjakan",
 //       bg: "#E8F5E9",
 //       color: "#2E7D32",
-//       group: "approved",
+//       group: "active",
+//     };
+//   }
+//   if (["completed", "done", "selesai"].includes(s)) {
+//     return {
+//       label: "Selesai",
+//       bg: "#E8F5E9",
+//       color: "#1B5E20",
+//       group: "completed",
 //     };
 //   }
 //   if (s === "cancelled" || s === "canceled") {
@@ -245,28 +296,36 @@
 //   };
 // };
 
-// export default function OrderApprovalScreen({ navigation }) {
+// export default function OrderApprovalScreen({ navigation, route }) {
 //   const [userData, setUserData] = useState(null);
 //   const [orders, setOrders] = useState([]);
-//   const [activeTab, setActiveTab] = useState("pending");
+//   const [activeTab, setActiveTab] = useState(
+//     route?.params?.initialTab || "pending",
+//   );
 //   const [searchQuery, setSearchQuery] = useState("");
 
 //   const [initialLoading, setInitialLoading] = useState(true);
 //   const [refreshing, setRefreshing] = useState(false);
 
-//   // Modal Tinjau Pesanan (Produk, Ukuran Tubuh, Konfirmasi Harga, Catatan/Alasan Tailor)
+//   // Modal Detail, Penawaran Harga & Update Progres 10 Tahap
 //   const [modalVisible, setModalVisible] = useState(false);
 //   const [selectedOrder, setSelectedOrder] = useState(null);
 //   const [priceInput, setPriceInput] = useState("");
 //   const [tailorNote, setTailorNote] = useState("");
 //   const [loadingMeasurement, setLoadingMeasurement] = useState(false);
-//   const [submittingAction, setSubmittingAction] = useState(null); // "offer" | "reject" | null
+//   const [submittingAction, setSubmittingAction] = useState(null); // "offer" | "reject" | "step" | "note" | null
 
 //   const activeOrderIdRef = useRef(null);
 //   const skipInitialFocusRef = useRef(true);
 //   const canGoBack =
 //     navigation?.getState?.()?.type === "stack" &&
 //     Boolean(navigation?.canGoBack?.());
+
+//   useEffect(() => {
+//     if (route?.params?.initialTab) {
+//       setActiveTab(route.params.initialTab);
+//     }
+//   }, [route?.params?.initialTab]);
 
 //   const loadOrders = useCallback(async (isRefresh = false) => {
 //     if (isRefresh) setRefreshing(true);
@@ -425,16 +484,14 @@
 //     const counts = {
 //       pending: 0,
 //       waiting_customer: 0,
-//       approved: 0,
+//       active: 0,
+//       completed: 0,
 //       rejected: 0,
 //       all: orders.length,
 //     };
 //     orders.forEach((order) => {
 //       const group = getStatusMeta(order.status).group;
-//       if (group === "pending") counts.pending += 1;
-//       else if (group === "waiting_customer") counts.waiting_customer += 1;
-//       else if (group === "approved") counts.approved += 1;
-//       else if (group === "rejected") counts.rejected += 1;
+//       if (counts[group] !== undefined) counts[group] += 1;
 //     });
 //     return counts;
 //   }, [orders]);
@@ -527,6 +584,7 @@
 //     setLoadingMeasurement(false);
 //   };
 
+//   // --- AKSI 1: KIRIM PENAWARAN HARGA (pending -> waiting_customer) ---
 //   const executeSendOffer = async (order, confirmedPrice, trimmedNote) => {
 //     setSubmittingAction("offer");
 //     try {
@@ -579,7 +637,7 @@
 
 //       Alert.alert(
 //         "Penawaran Harga Terkirim",
-//         `Penawaran ${formatRupiah(confirmedPrice)} untuk "${order.product?.name || "Produk"}" sudah dikirim ke ${order.customer?.name || "customer"}.\n\nPesanan akan otomatis masuk ke Antrean Produksi di Beranda setelah disetujui oleh customer.`,
+//         `Penawaran ${formatRupiah(confirmedPrice)} untuk "${order.product?.name || "Produk"}" sudah dikirim ke ${order.customer?.name || "customer"}.\n\nPesanan akan otomatis masuk ke tab Dikerjakan & Antrean Produksi setelah disetujui customer.`,
 //       );
 //     } catch (err) {
 //       Alert.alert(
@@ -631,6 +689,7 @@
 //     );
 //   };
 
+//   // --- AKSI 2: TOLAK ORDER (pending -> rejected, alasan wajib) ---
 //   const executeReject = async (order, reason) => {
 //     setSubmittingAction("reject");
 //     try {
@@ -718,6 +777,164 @@
 //     );
 //   };
 
+//   // --- AKSI 3: UPDATE TAHAP PRODUKSI (Step 1–10 untuk pesanan Dikerjakan) ---
+//   const executeUpdateStep = async (order, targetStep) => {
+//     setSubmittingAction("step");
+//     Keyboard.dismiss();
+//     try {
+//       const nextStatus = getStatusForStep(targetStep);
+//       const trimmedNote = tailorNote.trim();
+
+//       const { data, error } = await supabase
+//         .from("orders")
+//         .update({
+//           current_step: targetStep,
+//           status: nextStatus,
+//           tailor_note: trimmedNote || null,
+//         })
+//         .eq("id", order.id)
+//         .in("status", ["approved", "in_progress"])
+//         .select(ORDER_COLUMNS);
+
+//       if (error) throw error;
+
+//       if (!data || data.length === 0) {
+//         Alert.alert(
+//           "Status Berubah",
+//           "Pesanan ini mungkin sudah selesai atau diperbarui. Memuat ulang daftar.",
+//         );
+//         handleCloseModal();
+//         loadOrders(true);
+//         return;
+//       }
+
+//       const updatedRow = data[0];
+
+//       setOrders((prev) =>
+//         prev.map((item) =>
+//           item.id === order.id
+//             ? {
+//                 ...item,
+//                 status: updatedRow.status,
+//                 current_step: updatedRow.current_step,
+//                 tailor_note: updatedRow.tailor_note,
+//               }
+//             : item,
+//         ),
+//       );
+
+//       setSelectedOrder((prev) =>
+//         prev && prev.id === order.id
+//           ? {
+//               ...prev,
+//               status: updatedRow.status,
+//               current_step: updatedRow.current_step,
+//               tailor_note: updatedRow.tailor_note,
+//             }
+//           : prev,
+//       );
+
+//       setTailorNote(updatedRow.tailor_note || "");
+
+//       const stepLabel = PROGRESS_STEPS[targetStep - 1];
+//       if (targetStep >= PROGRESS_STEPS.length) {
+//         Alert.alert(
+//           "Pesanan Selesai!",
+//           `Progres "${order.product?.name || "Produk"}" sudah di tahap akhir (${stepLabel}) dan berpindah ke tab Selesai.`,
+//         );
+//       } else {
+//         Alert.alert(
+//           "Progres Diperbarui",
+//           `Tahap sekarang: Step ${targetStep}/${PROGRESS_STEPS.length} — ${stepLabel}.`,
+//         );
+//       }
+//     } catch (err) {
+//       Alert.alert(
+//         "Gagal Update Progres",
+//         err?.message || "Tidak dapat memperbarui tahap pengerjaan.",
+//       );
+//     } finally {
+//       setSubmittingAction(null);
+//     }
+//   };
+
+//   const handleSelectStep = (targetStep) => {
+//     if (!selectedOrder || submittingAction) return;
+//     const currentStep = getSafeStep(selectedOrder.current_step);
+//     if (targetStep === currentStep) return;
+
+//     const targetLabel = PROGRESS_STEPS[targetStep - 1];
+//     const isCompleting = targetStep >= PROGRESS_STEPS.length;
+//     const isReverting = targetStep < currentStep;
+
+//     const title = isCompleting
+//       ? "Selesaikan Pesanan?"
+//       : isReverting
+//         ? "Mundurkan Tahap?"
+//         : "Perbarui Tahap Pengerjaan?";
+
+//     const message = isCompleting
+//       ? `Tandai pesanan "${selectedOrder.product?.name || "Produk"}" sebagai Step ${targetStep}/10 (${targetLabel})?\n\nPesanan akan dipindahkan ke tab Selesai dan keluar dari Antrean Produksi Beranda.`
+//       : `Ubah progres dari Step ${currentStep} (${PROGRESS_STEPS[currentStep - 1]}) ke Step ${targetStep} (${targetLabel})?`;
+
+//     Alert.alert(title, message, [
+//       { text: "Batal", style: "cancel" },
+//       {
+//         text: isCompleting ? "Ya, Selesaikan" : "Ya, Update",
+//         onPress: () => executeUpdateStep(selectedOrder, targetStep),
+//       },
+//     ]);
+//   };
+
+//   // --- AKSI 4: SIMPAN CATATAN PROGRES SAJA (tanpa mengubah step) ---
+//   const handleSaveProgressNoteOnly = async () => {
+//     if (!selectedOrder || submittingAction) return;
+//     Keyboard.dismiss();
+//     const trimmedNote = tailorNote.trim();
+
+//     setSubmittingAction("note");
+//     try {
+//       const { data, error } = await supabase
+//         .from("orders")
+//         .update({ tailor_note: trimmedNote || null })
+//         .eq("id", selectedOrder.id)
+//         .in("status", ["approved", "in_progress"])
+//         .select(ORDER_COLUMNS);
+
+//       if (error) throw error;
+
+//       if (!data || data.length === 0) {
+//         Alert.alert("Status Berubah", "Daftar pesanan dimuat ulang.");
+//         handleCloseModal();
+//         loadOrders(true);
+//         return;
+//       }
+
+//       const updatedRow = data[0];
+//       setOrders((prev) =>
+//         prev.map((item) =>
+//           item.id === selectedOrder.id
+//             ? { ...item, tailor_note: updatedRow.tailor_note }
+//             : item,
+//         ),
+//       );
+//       setSelectedOrder((prev) =>
+//         prev && prev.id === selectedOrder.id
+//           ? { ...prev, tailor_note: updatedRow.tailor_note }
+//           : prev,
+//       );
+//       setTailorNote(updatedRow.tailor_note || "");
+//       Alert.alert("Tersimpan", "Catatan progres untuk customer diperbarui.");
+//     } catch (err) {
+//       Alert.alert(
+//         "Gagal Menyimpan Catatan",
+//         err?.message || "Tidak dapat menyimpan catatan progres.",
+//       );
+//     } finally {
+//       setSubmittingAction(null);
+//     }
+//   };
+
 //   const handleCallCustomer = async (phoneNumber) => {
 //     const cleaned = (phoneNumber || "").replace(/[^0-9+]/g, "");
 //     if (!cleaned) return;
@@ -732,10 +949,18 @@
 //     const statusMeta = getStatusMeta(item.status);
 //     const isPending = statusMeta.group === "pending";
 //     const isWaitingCustomer = statusMeta.group === "waiting_customer";
+//     const isActive = statusMeta.group === "active";
+//     const isCompleted = statusMeta.group === "completed";
 //     const isRejected = String(item.status || "").toLowerCase() === "rejected";
 //     const filledCount = countFilledMeasurements(item.measurement);
 //     const totalMeas = MEASUREMENT_FIELDS.length;
 //     const isMeasComplete = filledCount === totalMeas;
+
+//     const safeStep = getSafeStep(item.current_step);
+//     const stepLabel = PROGRESS_STEPS[safeStep - 1];
+//     const progressPercent = Math.round(
+//       (safeStep / PROGRESS_STEPS.length) * 100,
+//     );
 
 //     const previewSizes = item.measurement
 //       ? MEASUREMENT_FIELDS.slice(0, 3)
@@ -854,6 +1079,23 @@
 //           </View>
 //         </View>
 
+//         {/* Progress Bar langsung terlihat pada kartu Dikerjakan & Selesai */}
+//         {(isActive || isCompleted) && (
+//           <View style={styles.cardProgressWrap}>
+//             <View style={styles.cardProgressHeader}>
+//               <Text style={styles.cardProgressStep}>{stepLabel}</Text>
+//               <Text style={styles.cardProgressCounter}>
+//                 Step {safeStep}/{PROGRESS_STEPS.length}
+//               </Text>
+//             </View>
+//             <View style={styles.progressTrack}>
+//               <View
+//                 style={[styles.progressFill, { width: `${progressPercent}%` }]}
+//               />
+//             </View>
+//           </View>
+//         )}
+
 //         {previewSizes.length > 0 && (
 //           <View style={styles.sizePreviewRow}>
 //             <Ionicons
@@ -894,7 +1136,7 @@
 //         <TouchableOpacity
 //           style={[
 //             styles.cardActionBtn,
-//             !isPending && styles.cardActionBtnSecondary,
+//             !isPending && !isActive && styles.cardActionBtnSecondary,
 //           ]}
 //           onPress={() => handleOpenReview(item)}
 //           activeOpacity={0.8}
@@ -903,25 +1145,29 @@
 //             name={
 //               isPending
 //                 ? "pricetag-outline"
-//                 : isWaitingCustomer
-//                   ? "hourglass-outline"
-//                   : "eye-outline"
+//                 : isActive
+//                   ? "construct-outline"
+//                   : isWaitingCustomer
+//                     ? "hourglass-outline"
+//                     : "eye-outline"
 //             }
 //             size={16}
-//             color={isPending ? "#FFF" : "#642D40"}
+//             color={isPending || isActive ? "#FFF" : "#642D40"}
 //             style={styles.inlineIcon}
 //           />
 //           <Text
 //             style={[
 //               styles.cardActionText,
-//               !isPending && styles.cardActionTextSecondary,
+//               !isPending && !isActive && styles.cardActionTextSecondary,
 //             ]}
 //           >
 //             {isPending
 //               ? "Tinjau & Kirim Harga"
-//               : isWaitingCustomer
-//                 ? "Lihat Penawaran"
-//                 : "Lihat Detail Pesanan"}
+//               : isActive
+//                 ? "Kelola Progres & Detail"
+//                 : isWaitingCustomer
+//                   ? "Lihat Penawaran"
+//                   : "Lihat Detail Pesanan"}
 //           </Text>
 //         </TouchableOpacity>
 //       </View>
@@ -955,11 +1201,17 @@
 //         subtitle:
 //           "Harga yang sudah kamu ajukan akan tampil di sini sampai customer menyetujui atau membatalkan.",
 //       },
-//       approved: {
-//         icon: "checkmark-circle-outline",
-//         title: "Belum Ada Pesanan Disetujui",
+//       active: {
+//         icon: "cut-outline",
+//         title: "Belum Ada Pesanan Dikerjakan",
 //         subtitle:
-//           "Pesanan yang harganya sudah disetujui customer akan tampil di tab ini dan di Antrean Produksi Beranda.",
+//           "Pesanan yang harganya sudah disetujui customer akan muncul di sini untuk kamu perbarui progres jahitnya.",
+//       },
+//       completed: {
+//         icon: "checkmark-done-circle-outline",
+//         title: "Belum Ada Pesanan Selesai",
+//         subtitle:
+//           "Pesanan yang sudah mencapai Step 10 (Pesanan Selesai) akan tersimpan di tab ini.",
 //       },
 //       rejected: {
 //         icon: "close-circle-outline",
@@ -991,7 +1243,7 @@
 //         <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
 //         <View style={styles.centered}>
 //           <ActivityIndicator size="large" color="#642D40" />
-//           <Text style={styles.loadingText}>Memuat antrean order...</Text>
+//           <Text style={styles.loadingText}>Memuat daftar order...</Text>
 //         </View>
 //       </SafeAreaView>
 //     );
@@ -1005,7 +1257,7 @@
 //           <Ionicons name="person-circle-outline" size={64} color="#642D40" />
 //           <Text style={styles.emptyTitle}>Sesi tidak ditemukan</Text>
 //           <Text style={styles.emptySubtitle}>
-//             Silakan login kembali untuk mengakses antrean pesanan tailor.
+//             Silakan login kembali untuk mengakses daftar pesanan tailor.
 //           </Text>
 //           <TouchableOpacity
 //             style={styles.retryButton}
@@ -1025,6 +1277,8 @@
 //   const selectedIsPending = selectedStatusMeta?.group === "pending";
 //   const selectedIsWaitingCustomer =
 //     selectedStatusMeta?.group === "waiting_customer";
+//   const selectedIsActive = selectedStatusMeta?.group === "active";
+//   const selectedIsCompleted = selectedStatusMeta?.group === "completed";
 //   const selectedIsRejected =
 //     String(selectedOrder?.status || "").toLowerCase() === "rejected";
 //   const selectedFilledCount = countFilledMeasurements(
@@ -1032,6 +1286,15 @@
 //   );
 //   const parsedPreviewPrice = priceInput.replace(/[^0-9]/g, "");
 //   const catalogPrice = selectedOrder?.product?.price;
+
+//   const currentSafeStep = selectedOrder
+//     ? getSafeStep(selectedOrder.current_step)
+//     : 1;
+//   const nextStepNumber =
+//     currentSafeStep < PROGRESS_STEPS.length ? currentSafeStep + 1 : null;
+//   const hasNoteChanged =
+//     selectedOrder &&
+//     tailorNote.trim() !== (selectedOrder.tailor_note || "").trim();
 
 //   return (
 //     <SafeAreaView style={styles.container}>
@@ -1048,11 +1311,11 @@
 //               <Ionicons name="arrow-back" size={22} color="#642D40" />
 //             </TouchableOpacity>
 //           )}
-//           <Text style={styles.title}>Antrean Order</Text>
+//           <Text style={styles.title}>Order &amp; Produksi</Text>
 //         </View>
 //         <Text style={styles.subtitle}>
-//           Cek ukuran customer, kirim penawaran harga &amp; catatan, atau tolak
-//           dengan alasan yang jelas
+//           Tinjau pesanan masuk, kirim penawaran harga, dan perbarui tahapan
+//           jahit hingga selesai
 //         </Text>
 
 //         {/* Tabs Filter Status */}
@@ -1143,7 +1406,7 @@
 //         }
 //       />
 
-//       {/* Modal Tinjau Order, Ukuran Tubuh, Harga, Catatan Tailor & Keputusan */}
+//       {/* Modal Detail, Penawaran Harga & Update Progres 10 Tahap */}
 //       <Modal
 //         visible={modalVisible}
 //         transparent
@@ -1156,7 +1419,9 @@
 //         >
 //           <View style={styles.modalSheet}>
 //             <View style={styles.modalHeader}>
-//               <Text style={styles.modalTitle}>Tinjau Pesanan</Text>
+//               <Text style={styles.modalTitle}>
+//                 {selectedIsActive ? "Kelola Progres Order" : "Detail Pesanan"}
+//               </Text>
 //               <TouchableOpacity
 //                 onPress={handleCloseModal}
 //                 disabled={Boolean(submittingAction)}
@@ -1193,6 +1458,213 @@
 //                     {formatDateTimeShort(selectedOrder.order_date)}
 //                   </Text>
 //                 </View>
+
+//                 {/* SECTION PROGRES 10 TAHAP (khusus Dikerjakan & Selesai) */}
+//                 {(selectedIsActive || selectedIsCompleted) && (
+//                   <View style={styles.sectionCard}>
+//                     <View style={styles.progressTitleRow}>
+//                       <View style={{ flex: 1 }}>
+//                         <Text style={styles.sectionTitle}>
+//                           Progres Pengerjaan
+//                         </Text>
+//                         <Text style={styles.sectionCaption}>
+//                           {selectedIsCompleted
+//                             ? "Seluruh 10 tahap sudah selesai."
+//                             : "Ketuk tombol lanjut atau pilih tahap langsung di bawah."}
+//                         </Text>
+//                       </View>
+//                       <View style={styles.stepPill}>
+//                         <Text style={styles.stepPillText}>
+//                           {currentSafeStep}/{PROGRESS_STEPS.length}
+//                         </Text>
+//                       </View>
+//                     </View>
+
+//                     <View style={styles.progressTrackModal}>
+//                       <View
+//                         style={[
+//                           styles.progressFill,
+//                           {
+//                             width: `${Math.round(
+//                               (currentSafeStep / PROGRESS_STEPS.length) * 100,
+//                             )}%`,
+//                           },
+//                         ]}
+//                       />
+//                     </View>
+
+//                     {/* Timeline 10 Tahap */}
+//                     <View style={styles.timelineWrap}>
+//                       {PROGRESS_STEPS.map((label, index) => {
+//                         const stepNum = index + 1;
+//                         const isDone =
+//                           selectedIsCompleted || stepNum < currentSafeStep;
+//                         const isCurrent =
+//                           !selectedIsCompleted && stepNum === currentSafeStep;
+//                         const isLast = index === PROGRESS_STEPS.length - 1;
+
+//                         const RowWrapper = selectedIsActive
+//                           ? TouchableOpacity
+//                           : View;
+
+//                         return (
+//                           <RowWrapper
+//                             key={stepNum}
+//                             style={styles.timelineRow}
+//                             {...(selectedIsActive
+//                               ? {
+//                                   activeOpacity: 0.7,
+//                                   disabled:
+//                                     Boolean(submittingAction) || isCurrent,
+//                                   onPress: () => handleSelectStep(stepNum),
+//                                 }
+//                               : {})}
+//                           >
+//                             <View style={styles.timelineAxis}>
+//                               <View
+//                                 style={[
+//                                   styles.timelineDot,
+//                                   isDone && styles.timelineDotDone,
+//                                   isCurrent && styles.timelineDotCurrent,
+//                                 ]}
+//                               >
+//                                 {isDone ? (
+//                                   <Ionicons
+//                                     name="checkmark"
+//                                     size={13}
+//                                     color="#FFF"
+//                                   />
+//                                 ) : (
+//                                   <Text
+//                                     style={[
+//                                       styles.timelineDotNum,
+//                                       isCurrent && styles.timelineDotNumCurrent,
+//                                     ]}
+//                                   >
+//                                     {stepNum}
+//                                   </Text>
+//                                 )}
+//                               </View>
+//                               {!isLast && (
+//                                 <View
+//                                   style={[
+//                                     styles.timelineLine,
+//                                     stepNum < currentSafeStep ||
+//                                     selectedIsCompleted
+//                                       ? styles.timelineLineDone
+//                                       : null,
+//                                   ]}
+//                                 />
+//                               )}
+//                             </View>
+
+//                             <View
+//                               style={[
+//                                 styles.timelineContent,
+//                                 isCurrent && styles.timelineContentCurrent,
+//                               ]}
+//                             >
+//                               <Text
+//                                 style={[
+//                                   styles.timelineLabel,
+//                                   isDone && styles.timelineLabelDone,
+//                                   isCurrent && styles.timelineLabelCurrent,
+//                                 ]}
+//                               >
+//                                 {label}
+//                               </Text>
+//                               {isCurrent ? (
+//                                 <Text style={styles.timelineHintCurrent}>
+//                                   Tahap aktif saat ini
+//                                 </Text>
+//                               ) : selectedIsActive && !isDone ? (
+//                                 <Text style={styles.timelineHintTap}>
+//                                   Ketuk untuk loncat ke tahap ini
+//                                 </Text>
+//                               ) : selectedIsActive && isDone ? (
+//                                 <Text style={styles.timelineHintTap}>
+//                                   Selesai (ketuk jika perlu koreksi)
+//                                 </Text>
+//                               ) : null}
+//                             </View>
+//                           </RowWrapper>
+//                         );
+//                       })}
+//                     </View>
+
+//                     {/* Catatan Progres & Tombol Lanjut Tahap (hanya selama Dikerjakan) */}
+//                     {selectedIsActive && (
+//                       <View style={styles.progressActionBlock}>
+//                         <Text style={styles.tailorNoteLabel}>
+//                           Catatan Progres untuk Customer{" "}
+//                           <Text style={styles.requiredMark}>(opsional)</Text>
+//                         </Text>
+//                         <TextInput
+//                           style={styles.tailorNoteInput}
+//                           placeholder="Contoh: Pola selesai, kain sedang dipotong. Fitting estimasi hari Jumat."
+//                           placeholderTextColor="#9CA3AF"
+//                           value={tailorNote}
+//                           onChangeText={setTailorNote}
+//                           multiline
+//                           numberOfLines={2}
+//                           textAlignVertical="top"
+//                           editable={!submittingAction}
+//                         />
+
+//                         {hasNoteChanged && (
+//                           <TouchableOpacity
+//                             style={[
+//                               styles.saveNoteOnlyBtn,
+//                               submittingAction && styles.btnDisabled,
+//                             ]}
+//                             onPress={handleSaveProgressNoteOnly}
+//                             disabled={Boolean(submittingAction)}
+//                             activeOpacity={0.8}
+//                           >
+//                             {submittingAction === "note" ? (
+//                               <ActivityIndicator size="small" color="#642D40" />
+//                             ) : (
+//                               <Text style={styles.saveNoteOnlyText}>
+//                                 Simpan Catatan Saja
+//                               </Text>
+//                             )}
+//                           </TouchableOpacity>
+//                         )}
+
+//                         {nextStepNumber && (
+//                           <TouchableOpacity
+//                             style={[
+//                               styles.nextStepBtn,
+//                               submittingAction && styles.btnDisabled,
+//                             ]}
+//                             onPress={() => handleSelectStep(nextStepNumber)}
+//                             disabled={Boolean(submittingAction)}
+//                             activeOpacity={0.8}
+//                           >
+//                             {submittingAction === "step" ? (
+//                               <ActivityIndicator size="small" color="#FFF" />
+//                             ) : (
+//                               <>
+//                                 <Ionicons
+//                                   name="arrow-forward-circle-outline"
+//                                   size={18}
+//                                   color="#FFF"
+//                                   style={styles.inlineIcon}
+//                                 />
+//                                 <Text
+//                                   style={styles.nextStepBtnText}
+//                                   numberOfLines={1}
+//                                 >
+//                                   Lanjut: {PROGRESS_STEPS[nextStepNumber - 1]}
+//                                 </Text>
+//                               </>
+//                             )}
+//                           </TouchableOpacity>
+//                         )}
+//                       </View>
+//                     )}
+//                   </View>
+//                 )}
 
 //                 {/* Produk Katalog */}
 //                 <View style={styles.sectionCard}>
@@ -1399,13 +1871,13 @@
 //                       </Text>
 //                       <Text style={styles.noMeasSubtitle}>
 //                         Customer belum menyimpan data di menu Profil. Kamu bisa
-//                         menghubungi customer dulu sebelum mengajukan harga.
+//                         menghubungi customer dulu sebelum melanjutkan.
 //                       </Text>
 //                     </View>
 //                   )}
 //                 </View>
 
-//                 {/* Penawaran Harga, Catatan/Alasan Tailor & Tombol Keputusan */}
+//                 {/* Penawaran Harga (Pending) atau Ringkasan Harga (status lainnya) */}
 //                 {selectedIsPending ? (
 //                   <View style={styles.sectionCard}>
 //                     <Text style={styles.sectionTitle}>
@@ -1413,7 +1885,8 @@
 //                     </Text>
 //                     <Text style={styles.priceInputHelp}>
 //                       Ajukan total biaya akhir agar ditinjau customer. Pesanan
-//                       baru masuk ke Antrean Produksi setelah disetujui customer.
+//                       baru masuk ke tab Dikerjakan &amp; Antrean Produksi
+//                       setelah disetujui customer.
 //                     </Text>
 
 //                     <View style={styles.currencyInputWrap}>
@@ -1531,7 +2004,9 @@
 //                       <Text style={styles.finalPriceLabel}>
 //                         {selectedIsWaitingCustomer
 //                           ? "Harga Diajukan"
-//                           : "Harga Tercatat"}
+//                           : selectedIsActive || selectedIsCompleted
+//                             ? "Harga Disepakati"
+//                             : "Harga Tercatat"}
 //                       </Text>
 //                       <Text style={styles.finalPriceValue}>
 //                         {formatRupiah(selectedOrder.total_price)}
@@ -1543,15 +2018,9 @@
 //                         Menunggu konfirmasi harga dari customer. Pesanan belum
 //                         masuk ke Antrean Produksi.
 //                       </Text>
-//                     ) : selectedStatusMeta?.group === "approved" &&
-//                       selectedOrder.current_step > 0 ? (
-//                       <Text style={styles.stepInfoText}>
-//                         Tahap progres saat ini: Step{" "}
-//                         {selectedOrder.current_step}
-//                       </Text>
 //                     ) : null}
 
-//                     {selectedOrder.tailor_note ? (
+//                     {!selectedIsActive && selectedOrder.tailor_note ? (
 //                       <View
 //                         style={
 //                           selectedIsRejected
@@ -1861,6 +2330,52 @@
 //   measCompleteText: { color: "#2E7D32" },
 //   measPartialText: { color: "#B26A00" },
 //   measEmptyText: { color: "#6B7280" },
+//   cardProgressWrap: {
+//     marginTop: 12,
+//     backgroundColor: "#F5FBF5",
+//     borderRadius: 10,
+//     borderWidth: 1,
+//     borderColor: "#DCEDD9",
+//     paddingHorizontal: 11,
+//     paddingVertical: 9,
+//   },
+//   cardProgressHeader: {
+//     flexDirection: "row",
+//     justifyContent: "space-between",
+//     alignItems: "center",
+//     marginBottom: 6,
+//   },
+//   cardProgressStep: {
+//     fontSize: 12,
+//     fontWeight: "bold",
+//     color: "#2E7D32",
+//     flex: 1,
+//     paddingRight: 8,
+//   },
+//   cardProgressCounter: {
+//     fontSize: 11,
+//     fontWeight: "600",
+//     color: "#4B5563",
+//   },
+//   progressTrack: {
+//     height: 7,
+//     backgroundColor: "#DCEFE0",
+//     borderRadius: 4,
+//     overflow: "hidden",
+//   },
+//   progressTrackModal: {
+//     height: 8,
+//     backgroundColor: "#E8F5E9",
+//     borderRadius: 4,
+//     overflow: "hidden",
+//     marginTop: 12,
+//     marginBottom: 14,
+//   },
+//   progressFill: {
+//     height: "100%",
+//     backgroundColor: "#2E7D32",
+//     borderRadius: 4,
+//   },
 //   sizePreviewRow: {
 //     flexDirection: "row",
 //     alignItems: "center",
@@ -1997,6 +2512,141 @@
 //     fontSize: 12,
 //     color: "#6B7280",
 //     marginTop: 2,
+//   },
+//   progressTitleRow: {
+//     flexDirection: "row",
+//     justifyContent: "space-between",
+//     alignItems: "center",
+//   },
+//   stepPill: {
+//     backgroundColor: "#F3EBEF",
+//     borderRadius: 12,
+//     paddingHorizontal: 10,
+//     paddingVertical: 4,
+//     marginLeft: 10,
+//   },
+//   stepPillText: {
+//     fontSize: 12,
+//     fontWeight: "bold",
+//     color: "#642D40",
+//   },
+//   timelineWrap: {
+//     marginTop: 2,
+//   },
+//   timelineRow: {
+//     flexDirection: "row",
+//     alignItems: "stretch",
+//   },
+//   timelineAxis: {
+//     width: 28,
+//     alignItems: "center",
+//     marginRight: 10,
+//   },
+//   timelineDot: {
+//     width: 24,
+//     height: 24,
+//     borderRadius: 12,
+//     backgroundColor: "#E5E7EB",
+//     alignItems: "center",
+//     justifyContent: "center",
+//   },
+//   timelineDotDone: {
+//     backgroundColor: "#2E7D32",
+//   },
+//   timelineDotCurrent: {
+//     backgroundColor: "#642D40",
+//   },
+//   timelineDotNum: {
+//     fontSize: 11,
+//     fontWeight: "bold",
+//     color: "#6B7280",
+//   },
+//   timelineDotNumCurrent: {
+//     color: "#FFF",
+//   },
+//   timelineLine: {
+//     width: 2,
+//     flex: 1,
+//     minHeight: 16,
+//     backgroundColor: "#E5E7EB",
+//     marginVertical: 2,
+//   },
+//   timelineLineDone: {
+//     backgroundColor: "#2E7D32",
+//   },
+//   timelineContent: {
+//     flex: 1,
+//     paddingTop: 2,
+//     paddingBottom: 14,
+//     paddingHorizontal: 8,
+//     borderRadius: 10,
+//   },
+//   timelineContentCurrent: {
+//     backgroundColor: "#F9F2F5",
+//     paddingVertical: 6,
+//     marginBottom: 8,
+//     borderWidth: 1,
+//     borderColor: "#EBD6DE",
+//   },
+//   timelineLabel: {
+//     fontSize: 13,
+//     fontWeight: "600",
+//     color: "#6B7280",
+//   },
+//   timelineLabelDone: {
+//     color: "#1F2937",
+//   },
+//   timelineLabelCurrent: {
+//     color: "#642D40",
+//     fontWeight: "bold",
+//   },
+//   timelineHintCurrent: {
+//     fontSize: 11,
+//     color: "#642D40",
+//     marginTop: 2,
+//   },
+//   timelineHintTap: {
+//     fontSize: 11,
+//     color: "#9CA3AF",
+//     marginTop: 1,
+//   },
+//   progressActionBlock: {
+//     marginTop: 8,
+//     paddingTop: 12,
+//     borderTopWidth: 1,
+//     borderTopColor: "#F1F3F6",
+//   },
+//   saveNoteOnlyBtn: {
+//     alignSelf: "flex-start",
+//     backgroundColor: "#F3EBEF",
+//     borderRadius: 10,
+//     paddingHorizontal: 14,
+//     paddingVertical: 9,
+//     marginTop: 10,
+//     minHeight: 36,
+//     justifyContent: "center",
+//   },
+//   saveNoteOnlyText: {
+//     fontSize: 12,
+//     fontWeight: "bold",
+//     color: "#642D40",
+//   },
+//   nextStepBtn: {
+//     flexDirection: "row",
+//     alignItems: "center",
+//     justifyContent: "center",
+//     backgroundColor: "#2E7D32",
+//     borderRadius: 12,
+//     paddingVertical: 13,
+//     paddingHorizontal: 14,
+//     marginTop: 12,
+//     minHeight: 48,
+//   },
+//   nextStepBtnText: {
+//     color: "#FFF",
+//     fontWeight: "bold",
+//     fontSize: 14,
+//     flexShrink: 1,
 //   },
 //   modalProductRow: {
 //     flexDirection: "row",
@@ -2242,7 +2892,7 @@
 //     fontSize: 12,
 //     fontWeight: "600",
 //     color: "#374151",
-//     marginTop: 14,
+//     marginTop: 10,
 //     marginBottom: 6,
 //   },
 //   requiredMark: {
@@ -2259,7 +2909,7 @@
 //     paddingVertical: 11,
 //     fontSize: 13,
 //     color: "#1F2937",
-//     minHeight: 78,
+//     minHeight: 74,
 //   },
 //   decisionRow: {
 //     flexDirection: "row",
@@ -2615,13 +3265,13 @@ export default function OrderApprovalScreen({ navigation, route }) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Modal Detail, Penawaran Harga & Update Progres 10 Tahap
+  // Modal Detail, Penawaran/Revisi Harga & Update Progres 10 Tahap
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [priceInput, setPriceInput] = useState("");
   const [tailorNote, setTailorNote] = useState("");
   const [loadingMeasurement, setLoadingMeasurement] = useState(false);
-  const [submittingAction, setSubmittingAction] = useState(null); // "offer" | "reject" | "step" | "note" | null
+  const [submittingAction, setSubmittingAction] = useState(null); // "offer" | "revise" | "reject" | "step" | "note" | null
 
   const activeOrderIdRef = useRef(null);
   const skipInitialFocusRef = useRef(true);
@@ -2997,7 +3647,120 @@ export default function OrderApprovalScreen({ navigation, route }) {
     );
   };
 
-  // --- AKSI 2: TOLAK ORDER (pending -> rejected, alasan wajib) ---
+  // --- AKSI 1B: REVISI HARGA HASIL NEGO WA (tetap di waiting_customer) ---
+  const executeReviseOffer = async (order, revisedPrice, trimmedNote) => {
+    setSubmittingAction("revise");
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .update({
+          total_price: revisedPrice,
+          tailor_note: trimmedNote || null,
+          current_step: WAITING_CUSTOMER_STEP,
+        })
+        .eq("id", order.id)
+        .ilike("status", WAITING_CUSTOMER_STATUS)
+        .select(ORDER_COLUMNS);
+
+      if (error) throw error;
+
+      if (!data || data.length === 0) {
+        Alert.alert(
+          "Status Berubah",
+          "Customer mungkin sudah menyetujui atau membatalkan pesanan ini. Daftar antrean dimuat ulang.",
+        );
+        handleCloseModal();
+        loadOrders(true);
+        return;
+      }
+
+      const updatedRow = data[0];
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id
+            ? {
+                ...item,
+                status: updatedRow.status,
+                total_price: updatedRow.total_price,
+                current_step: updatedRow.current_step,
+                tailor_note: updatedRow.tailor_note,
+              }
+            : item,
+        ),
+      );
+
+      activeOrderIdRef.current = null;
+      setModalVisible(false);
+      setSelectedOrder(null);
+      setPriceInput("");
+      setTailorNote("");
+
+      Alert.alert(
+        "Revisi Harga Tersimpan",
+        `Harga penawaran untuk "${order.product?.name || "Produk"}" diperbarui menjadi ${formatRupiah(revisedPrice)}.\n\nKabari ${order.customer?.name || "customer"} di WhatsApp untuk me-refresh menu Pesanan Saya lalu klik Setujui Harga.`,
+      );
+    } catch (err) {
+      Alert.alert(
+        "Gagal Memperbarui Harga",
+        err?.message || "Tidak dapat menyimpan revisi harga.",
+      );
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
+
+  const handleReviseOfferPress = () => {
+    if (!selectedOrder || submittingAction) return;
+    Keyboard.dismiss();
+
+    const cleaned = priceInput.replace(/[^0-9]/g, "");
+    const parsedPrice = cleaned ? Number(cleaned) : 0;
+
+    if (!cleaned || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      Alert.alert(
+        "Harga Tidak Valid",
+        "Masukkan nominal harga akhir yang valid (lebih dari 0).",
+      );
+      return;
+    }
+
+    const trimmedNote = tailorNote.trim();
+    const oldPrice =
+      selectedOrder.total_price !== null &&
+      selectedOrder.total_price !== undefined
+        ? Math.round(Number(selectedOrder.total_price))
+        : null;
+    const oldNote = (selectedOrder.tailor_note || "").trim();
+
+    if (oldPrice === parsedPrice && oldNote === trimmedNote) {
+      Alert.alert(
+        "Tidak Ada Perubahan",
+        "Ubah nominal harga atau catatan terlebih dahulu sebelum menyimpan revisi.",
+      );
+      return;
+    }
+
+    const priceChangeText =
+      oldPrice !== null && oldPrice !== parsedPrice
+        ? `Harga Lama: ${formatRupiah(oldPrice)}\nHarga Baru: ${formatRupiah(parsedPrice)}`
+        : `Harga: ${formatRupiah(parsedPrice)}`;
+    const notePreview = trimmedNote ? `\nCatatan: ${trimmedNote}` : "";
+
+    Alert.alert(
+      "Simpan Revisi Harga?",
+      `Produk: ${selectedOrder.product?.name || "Produk Jahit"}\nCustomer: ${selectedOrder.customer?.name || "Pelanggan"}\n${priceChangeText}${notePreview}\n\nSetelah disimpan, minta customer me-refresh Pesanan Saya lalu menekan Setujui Harga.`,
+      [
+        { text: "Batal", style: "cancel" },
+        {
+          text: "Ya, Simpan",
+          onPress: () =>
+            executeReviseOffer(selectedOrder, parsedPrice, trimmedNote),
+        },
+      ],
+    );
+  };
+
+  // --- AKSI 2: TOLAK ORDER (pending / waiting_customer -> rejected, alasan wajib) ---
   const executeReject = async (order, reason) => {
     setSubmittingAction("reject");
     try {
@@ -3009,7 +3772,7 @@ export default function OrderApprovalScreen({ navigation, route }) {
           tailor_note: reason,
         })
         .eq("id", order.id)
-        .ilike("status", "pending")
+        .in("status", ["pending", WAITING_CUSTOMER_STATUS])
         .select(ORDER_COLUMNS);
 
       if (error) throw error;
@@ -3456,7 +4219,7 @@ export default function OrderApprovalScreen({ navigation, route }) {
                 : isActive
                   ? "construct-outline"
                   : isWaitingCustomer
-                    ? "hourglass-outline"
+                    ? "create-outline"
                     : "eye-outline"
             }
             size={16}
@@ -3474,7 +4237,7 @@ export default function OrderApprovalScreen({ navigation, route }) {
               : isActive
                 ? "Kelola Progres & Detail"
                 : isWaitingCustomer
-                  ? "Lihat Penawaran"
+                  ? "Revisi / Lihat Penawaran"
                   : "Lihat Detail Pesanan"}
           </Text>
         </TouchableOpacity>
@@ -3714,7 +4477,7 @@ export default function OrderApprovalScreen({ navigation, route }) {
         }
       />
 
-      {/* Modal Detail, Penawaran Harga & Update Progres 10 Tahap */}
+      {/* Modal Detail, Penawaran/Revisi Harga & Update Progres 10 Tahap */}
       <Modal
         visible={modalVisible}
         transparent
@@ -3728,7 +4491,11 @@ export default function OrderApprovalScreen({ navigation, route }) {
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {selectedIsActive ? "Kelola Progres Order" : "Detail Pesanan"}
+                {selectedIsActive
+                  ? "Kelola Progres Order"
+                  : selectedIsWaitingCustomer
+                    ? "Revisi Penawaran"
+                    : "Detail Pesanan"}
               </Text>
               <TouchableOpacity
                 onPress={handleCloseModal}
@@ -4185,7 +4952,7 @@ export default function OrderApprovalScreen({ navigation, route }) {
                   )}
                 </View>
 
-                {/* Penawaran Harga (Pending) atau Ringkasan Harga (status lainnya) */}
+                {/* Penawaran Harga (Pending), Revisi Harga (Waiting Customer), atau Ringkasan */}
                 {selectedIsPending ? (
                   <View style={styles.sectionCard}>
                     <Text style={styles.sectionTitle}>
@@ -4306,27 +5073,149 @@ export default function OrderApprovalScreen({ navigation, route }) {
                       </TouchableOpacity>
                     </View>
                   </View>
+                ) : selectedIsWaitingCustomer ? (
+                  <View style={styles.sectionCard}>
+                    <Text style={styles.sectionTitle}>
+                      Revisi Harga (Hasil Nego WA)
+                    </Text>
+
+                    <View style={styles.reviseInfoBox}>
+                      <View style={styles.reviseCurrentPriceRow}>
+                        <Text style={styles.reviseCurrentPriceLabel}>
+                          Harga Diajukan Saat Ini
+                        </Text>
+                        <Text style={styles.reviseCurrentPriceValue}>
+                          {formatRupiah(selectedOrder.total_price)}
+                        </Text>
+                      </View>
+                      <Text style={styles.reviseInfoText}>
+                        Menunggu konfirmasi customer. Jika ada kesepakatan harga
+                        baru via WhatsApp, ubah nominal di bawah lalu simpan
+                        agar customer menyetujui harga akhir di aplikasi.
+                      </Text>
+                    </View>
+
+                    <View style={styles.currencyInputWrap}>
+                      <Text style={styles.currencyPrefix}>Rp</Text>
+                      <TextInput
+                        style={styles.currencyInput}
+                        placeholder="Contoh: 180000"
+                        placeholderTextColor="#9CA3AF"
+                        keyboardType="number-pad"
+                        value={priceInput}
+                        onChangeText={(v) =>
+                          setPriceInput(v.replace(/[^0-9]/g, ""))
+                        }
+                        editable={!submittingAction}
+                      />
+                    </View>
+
+                    <Text style={styles.pricePreviewText}>
+                      Nominal baru:{" "}
+                      <Text style={styles.pricePreviewBold}>
+                        {parsedPreviewPrice
+                          ? formatRupiah(Number(parsedPreviewPrice))
+                          : "Belum diisi"}
+                      </Text>
+                    </Text>
+
+                    {catalogPrice != null &&
+                      toIntegerPriceString(catalogPrice) !== priceInput && (
+                        <TouchableOpacity
+                          style={styles.quickFillChip}
+                          onPress={() =>
+                            setPriceInput(toIntegerPriceString(catalogPrice))
+                          }
+                          disabled={Boolean(submittingAction)}
+                        >
+                          <Text style={styles.quickFillText}>
+                            Gunakan harga katalog ({formatRupiah(catalogPrice)})
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
+                    <Text style={styles.tailorNoteLabel}>
+                      Catatan / Alasan Tailor{" "}
+                      <Text style={styles.requiredMark}>
+                        (opsional revisi harga, wajib saat menolak)
+                      </Text>
+                    </Text>
+                    <TextInput
+                      style={styles.tailorNoteInput}
+                      placeholder="Contoh: Hasil nego WA, tanpa furing / selesai 7 hari"
+                      placeholderTextColor="#9CA3AF"
+                      value={tailorNote}
+                      onChangeText={setTailorNote}
+                      multiline
+                      numberOfLines={3}
+                      textAlignVertical="top"
+                      editable={!submittingAction}
+                    />
+
+                    <View style={styles.decisionRow}>
+                      <TouchableOpacity
+                        style={[
+                          styles.rejectButton,
+                          submittingAction && styles.btnDisabled,
+                        ]}
+                        onPress={handleRejectPress}
+                        disabled={Boolean(submittingAction)}
+                        activeOpacity={0.8}
+                      >
+                        {submittingAction === "reject" ? (
+                          <ActivityIndicator size="small" color="#B22031" />
+                        ) : (
+                          <>
+                            <Ionicons
+                              name="close-circle-outline"
+                              size={18}
+                              color="#B22031"
+                              style={styles.inlineIcon}
+                            />
+                            <Text style={styles.rejectButtonText}>Tolak</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.approveButton,
+                          submittingAction && styles.btnDisabled,
+                        ]}
+                        onPress={handleReviseOfferPress}
+                        disabled={Boolean(submittingAction)}
+                        activeOpacity={0.8}
+                      >
+                        {submittingAction === "revise" ? (
+                          <ActivityIndicator size="small" color="#FFF" />
+                        ) : (
+                          <>
+                            <Ionicons
+                              name="checkmark-circle-outline"
+                              size={18}
+                              color="#FFF"
+                              style={styles.inlineIcon}
+                            />
+                            <Text style={styles.approveButtonText}>
+                              Simpan Revisi
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 ) : (
                   <View style={styles.sectionCard}>
                     <View style={styles.finalPriceRow}>
                       <Text style={styles.finalPriceLabel}>
-                        {selectedIsWaitingCustomer
-                          ? "Harga Diajukan"
-                          : selectedIsActive || selectedIsCompleted
-                            ? "Harga Disepakati"
-                            : "Harga Tercatat"}
+                        {selectedIsActive || selectedIsCompleted
+                          ? "Harga Disepakati"
+                          : "Harga Tercatat"}
                       </Text>
                       <Text style={styles.finalPriceValue}>
                         {formatRupiah(selectedOrder.total_price)}
                       </Text>
                     </View>
-
-                    {selectedIsWaitingCustomer ? (
-                      <Text style={styles.stepInfoText}>
-                        Menunggu konfirmasi harga dari customer. Pesanan belum
-                        masuk ke Antrean Produksi.
-                      </Text>
-                    ) : null}
 
                     {!selectedIsActive && selectedOrder.tailor_note ? (
                       <View
@@ -5151,6 +6040,36 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 10,
     lineHeight: 18,
+  },
+  reviseInfoBox: {
+    backgroundColor: "#F0F7FF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#BBDEFB",
+    padding: 12,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  reviseCurrentPriceRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  reviseCurrentPriceLabel: {
+    fontSize: 12,
+    color: "#1565C0",
+    fontWeight: "600",
+  },
+  reviseCurrentPriceValue: {
+    fontSize: 14,
+    color: "#1565C0",
+    fontWeight: "bold",
+  },
+  reviseInfoText: {
+    fontSize: 12,
+    color: "#1E3A5F",
+    lineHeight: 17,
   },
   currencyInputWrap: {
     flexDirection: "row",
