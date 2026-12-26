@@ -1,495 +1,3 @@
-// import React, { useState, useEffect } from "react";
-// import {
-//   View,
-//   Text,
-//   TouchableOpacity,
-//   StyleSheet,
-//   SafeAreaView,
-//   ScrollView,
-//   ActivityIndicator,
-//   Alert,
-// } from "react-native";
-// import AsyncStorage from "@react-native-async-storage/async-storage";
-// import { Ionicons } from "@expo/vector-icons";
-// import { supabase } from "../../config/supabase";
-
-// const translations = {
-//   en: {
-//     dashboard: "Dashboard",
-//     active: "Active",
-//     welcome: "Welcome back,",
-//     commissions: "COMMISSIONS",
-//     suitsProgress: "Suits in Progress",
-//     aiMatch: "AI DIRECT MATCH",
-//     newInquiries: "New Client Inquiries",
-//     queueTitle: "Immediate Production Queue",
-//     uploadProduct: "+ Upload New Product Catalog",
-//     noOrders: "No active production queue right now.",
-//     switchLang: "ID / EN",
-//     steps: [
-//       "Order Received",
-//       "Body Measurement",
-//       "Design & Material Prep",
-//       "Pattern Making",
-//       "Fabric Cutting",
-//       "Sewing Process",
-//       "Garment Fitting",
-//       "Quality Control & Finishing",
-//       "Ready for Pickup",
-//       "Order Completed",
-//     ],
-//   },
-//   id: {
-//     dashboard: "Beranda",
-//     active: "Aktif",
-//     welcome: "Selamat datang,",
-//     commissions: "KOMISI",
-//     suitsProgress: "Pakaian Dikerjakan",
-//     aiMatch: "PENCARIAN AI",
-//     newInquiries: "Permintaan Klien Baru",
-//     queueTitle: "Antrean Produksi",
-//     uploadProduct: "+ Upload Katalog Produk Baru",
-//     noOrders: "Belum ada antrean produksi saat ini.",
-//     switchLang: "EN / ID",
-//     steps: [
-//       "Pesanan Diterima",
-//       "Pengukuran Badan",
-//       "Desain & Persiapan Bahan",
-//       "Pembuatan Pola",
-//       "Pemotongan Kain",
-//       "Proses Penjahitan",
-//       "Pengepasan Pakaian",
-//       "Kontrol Kualitas & Finishing",
-//       "Siap Diambil",
-//       "Pesanan Selesai",
-//     ],
-//   },
-// };
-
-// export default function DashboardScreen({ navigation }) {
-//   const [userData, setUserData] = useState(null);
-//   const [orders, setOrders] = useState([]);
-//   const [loading, setLoading] = useState(true);
-//   const [lang, setLang] = useState("id");
-//   const [inquiryCount, setInquiryCount] = useState(0);
-//   const [productCount, setProductCount] = useState(0);
-
-//   const t = translations[lang];
-
-//   useEffect(() => {
-//     loadUserDataAndOrders();
-//   }, []);
-
-//   const loadUserDataAndOrders = async () => {
-//     try {
-//       const sessionString = await AsyncStorage.getItem("userSession");
-//       if (sessionString) {
-//         const parsedData = JSON.parse(sessionString);
-//         setUserData(parsedData);
-//         fetchDashboardData(parsedData.id); // Kita kirim ID ke fungsi bawah
-//       }
-//     } catch (error) {
-//       console.log("Gagal memuat data:", error);
-//     }
-//   };
-
-//   // Fungsi pengambilan data yang sudah saya perbaiki supaya sinkron
-//   const fetchDashboardData = async (tailorId) => {
-//     setLoading(true);
-
-//     // 1. Ambil semua pesanan
-//     const { data: orderData, error: orderError } = await supabase
-//       .from("orders")
-//       .select("*")
-//       .order("order_date", { ascending: false });
-
-//     if (orderError) {
-//       console.log("Error orders:", orderError);
-//     } else {
-//       // Logic: Tampilkan semua yang belum selesai
-//       const activeOrders = orderData
-//         ? orderData.filter(
-//             (o) => o.status !== "completed" && o.status !== "cancelled",
-//           )
-//         : [];
-
-//       const pendingOrders = orderData
-//         ? orderData.filter((o) => o.status === "pending")
-//         : [];
-
-//       setOrders(activeOrders);
-//       setInquiryCount(pendingOrders.length);
-//     }
-
-//     // 2. Ambil Jumlah Produk
-//     const { count, error: countError } = await supabase
-//       .from("products")
-//       .select("*", { count: "exact", head: true })
-//       .eq("id_user", tailorId);
-
-//     if (countError) console.log("Error count:", countError);
-//     else setProductCount(count || 0);
-
-//     setLoading(false);
-//   };
-
-//   const toggleLanguage = () => {
-//     setLang((prev) => (prev === "id" ? "en" : "id"));
-//   };
-
-//   const handleNextStep = async (orderId, currentStep) => {
-//     const nextStep = (currentStep || 1) + 1;
-//     if (nextStep > 10) return Alert.alert("Info", "Pesanan sudah selesai.");
-
-//     await supabase
-//       .from("orders")
-//       .update({ current_step: nextStep })
-//       .eq("id", orderId);
-//     if (userData) fetchDashboardData(userData.id);
-//   };
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <ScrollView
-//         showsVerticalScrollIndicator={false}
-//         contentContainerStyle={{ padding: 20 }}
-//       >
-//         {/* Top Header Bar */}
-//         <View style={styles.topBar}>
-//           <View>
-//             <Text style={styles.dashboardTitle}>{t.dashboard}</Text>
-//             <View style={styles.activeBadgeContainer}>
-//               <View style={styles.greenDot} />
-//               <Text style={styles.activeText}>{t.active}</Text>
-//             </View>
-//           </View>
-
-//           {/* Tombol Ganti Bahasa (Multilingual Toggle) */}
-//           <View style={{ flexDirection: "row", alignItems: "center" }}>
-//             <TouchableOpacity
-//               style={styles.langButton}
-//               onPress={toggleLanguage}
-//             >
-//               <Ionicons name="language-outline" size={16} color="#642D40" />
-//               <Text style={styles.langText}>{t.switchLang}</Text>
-//             </TouchableOpacity>
-//           </View>
-//         </View>
-
-//         {/* Welcome Message */}
-//         <View style={styles.welcomeBox}>
-//           <Text style={styles.welcomeSub}>{t.welcome}</Text>
-//           <Text style={styles.welcomeName}>
-//             {userData ? userData.name : "Master Tailor"}
-//           </Text>
-//         </View>
-
-//         {/* --- OVERVIEW METRICS (DINAMIS) --- */}
-//         <View style={styles.metricsGrid}>
-//           <View style={styles.metricCard}>
-//             <Text style={styles.metricLabel}>{t.commissions}</Text>
-//             <Text style={styles.metricValue}>{orders.length}</Text>
-//             <Text style={styles.metricSub}>{t.suitsProgress}</Text>
-//           </View>
-
-//           <View style={styles.metricCard}>
-//             <Text style={styles.metricLabel}>KATALOG AI</Text>
-//             <Text style={styles.metricValue}>{productCount}</Text>
-//             <Text style={styles.metricSub}>Produk Terindeks</Text>
-//           </View>
-//         </View>
-
-//         {/* Tombol Utama: Upload Produk Katalog */}
-//         <TouchableOpacity
-//           style={styles.uploadButton}
-//           onPress={() =>
-//             navigation.navigate("UploadProductScreen", { user: userData })
-//           }
-//         >
-//           <Ionicons
-//             name="cloud-upload-outline"
-//             size={20}
-//             color="#FFF"
-//             style={{ marginRight: 8 }}
-//           />
-//           <Text style={styles.uploadButtonText}>{t.uploadProduct}</Text>
-//         </TouchableOpacity>
-
-//         {/* Immediate Production Queue (List Pesanan) */}
-//         <View style={styles.queueHeader}>
-//           <Text style={styles.sectionTitle}>{t.queueTitle}</Text>
-//         </View>
-
-//         {loading ? (
-//           <ActivityIndicator
-//             size="small"
-//             color="#642D40"
-//             style={{ marginTop: 20 }}
-//           />
-//         ) : orders.length === 0 ? (
-//           <Text style={styles.emptyText}>{t.noOrders}</Text>
-//         ) : (
-//           orders.map((item, index) => {
-//             const stepIndex = (item.current_step || 1) - 1;
-//             const stepName = t.steps[stepIndex] || "Dalam Proses";
-
-//             return (
-//               <View key={index} style={styles.premiumCard}>
-//                 {/* Header Card: ID dan Status */}
-//                 <View style={styles.cardHeader}>
-//                   <View style={styles.idContainer}>
-//                     <Ionicons name="shirt-outline" size={14} color="#642D40" />
-//                     <Text style={styles.orderId}>
-//                       {" "}
-//                       ORDER #{item.id.slice(0, 8)}
-//                     </Text>
-//                   </View>
-//                   <View style={styles.statusBadge}>
-//                     <Text style={styles.statusText}>{stepName}</Text>
-//                   </View>
-//                 </View>
-
-//                 {/* Content: Nama/Catatan dan Harga */}
-//                 <Text style={styles.orderName}>
-//                   {item.note || "Bespoke Order"}
-//                 </Text>
-//                 <Text style={styles.orderPrice}>
-//                   Rp {item.total_price?.toLocaleString()}
-//                 </Text>
-
-//                 {/* Footer: Tombol Aksi */}
-//                 <View style={styles.buttonRow}>
-//                   <TouchableOpacity
-//                     style={[styles.smallButton, { backgroundColor: "#F4F5F7" }]}
-//                     onPress={() =>
-//                       Alert.alert("Detail", "Fitur detail segera hadir!")
-//                     }
-//                   >
-//                     <Text
-//                       style={{
-//                         color: "#2E3E5C",
-//                         fontWeight: "bold",
-//                         fontSize: 12,
-//                       }}
-//                     >
-//                       Detail
-//                     </Text>
-//                   </TouchableOpacity>
-
-//                   <TouchableOpacity
-//                     style={[styles.smallButton, { backgroundColor: "#642D40" }]}
-//                     onPress={() => handleNextStep(item.id, item.current_step)}
-//                   >
-//                     <Text
-//                       style={{
-//                         color: "#FFF",
-//                         fontWeight: "bold",
-//                         fontSize: 12,
-//                       }}
-//                     >
-//                       Update Status
-//                     </Text>
-//                   </TouchableOpacity>
-//                 </View>
-//               </View>
-//             );
-//           })
-//         )}
-//       </ScrollView>
-//     </SafeAreaView>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: { flex: 1, backgroundColor: "#F9F6F6" },
-//   topBar: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginBottom: 20,
-//     marginTop: 10,
-//   },
-//   dashboardTitle: { fontSize: 22, fontWeight: "bold", color: "#2E3E5C" },
-//   activeBadgeContainer: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     backgroundColor: "#F4E8EC",
-//     paddingHorizontal: 8,
-//     paddingVertical: 3,
-//     borderRadius: 10,
-//     alignSelf: "flex-start",
-//     marginTop: 4,
-//   },
-//   greenDot: {
-//     width: 6,
-//     height: 6,
-//     borderRadius: 3,
-//     backgroundColor: "#0E8744",
-//     marginRight: 5,
-//   },
-//   activeText: { fontSize: 11, fontWeight: "bold", color: "#642D40" },
-
-//   langButton: {
-//     flexDirection: "row",
-//     backgroundColor: "#FFF",
-//     borderWidth: 1,
-//     borderColor: "#E5E9F2",
-//     paddingHorizontal: 12,
-//     paddingVertical: 6,
-//     borderRadius: 10,
-//     alignItems: "center",
-//   },
-//   langText: {
-//     fontSize: 12,
-//     fontWeight: "bold",
-//     color: "#642D40",
-//     marginLeft: 4,
-//   },
-
-//   welcomeBox: { marginBottom: 20 },
-//   welcomeSub: { fontSize: 13, color: "#7D8597" },
-//   welcomeName: { fontSize: 20, fontWeight: "bold", color: "#642D40" },
-
-//   metricsGrid: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     marginBottom: 20,
-//   },
-//   metricCard: {
-//     width: "48%",
-//     backgroundColor: "#FFF",
-//     borderRadius: 16,
-//     padding: 16,
-//     shadowColor: "#000",
-//     shadowOffset: { width: 0, height: 2 },
-//     shadowOpacity: 0.05,
-//     shadowRadius: 8,
-//     elevation: 2,
-//   },
-//   metricLabel: {
-//     fontSize: 9,
-//     fontWeight: "bold",
-//     color: "#7D8597",
-//     letterSpacing: 1,
-//     marginBottom: 8,
-//   },
-//   metricValue: {
-//     fontSize: 26,
-//     fontWeight: "bold",
-//     color: "#2E3E5C",
-//     marginBottom: 2,
-//   },
-//   metricSub: { fontSize: 11, color: "#A02040" },
-
-//   uploadButton: {
-//     backgroundColor: "#642D40",
-//     height: 52,
-//     borderRadius: 14,
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "center",
-//     marginBottom: 25,
-//     shadowColor: "#642D40",
-//     shadowOffset: { width: 0, height: 4 },
-//     shadowOpacity: 0.3,
-//     shadowRadius: 8,
-//     elevation: 4,
-//   },
-//   uploadButtonText: { color: "#FFF", fontSize: 15, fontWeight: "bold" },
-
-//   queueHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginBottom: 15,
-//   },
-//   sectionTitle: { fontSize: 15, fontWeight: "bold", color: "#2E3E5C" },
-
-//   orderCard: {
-//     backgroundColor: "#FFF",
-//     borderRadius: 14,
-//     padding: 16,
-//     marginBottom: 12,
-//     borderWidth: 1,
-//     borderColor: "#E5E9F2",
-//   },
-//   orderHeaderRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginBottom: 8,
-//   },
-//   orderId: { fontSize: 12, fontWeight: "bold", color: "#7D8597" },
-//   statusBadge: {
-//     backgroundColor: "#F4E8EC",
-//     paddingHorizontal: 8,
-//     paddingVertical: 4,
-//     borderRadius: 6,
-//   },
-//   statusText: { fontSize: 10, fontWeight: "bold", color: "#642D40" },
-//   orderNote: { fontSize: 14, color: "#2E3E5C", marginBottom: 4 },
-//   orderPrice: { fontSize: 13, color: "#0E8744", fontWeight: "600" },
-//   emptyText: {
-//     textAlign: "center",
-//     color: "#7D8597",
-//     marginTop: 20,
-//     fontStyle: "italic",
-//   },
-
-//   premiumCard: {
-//     backgroundColor: "#FFF",
-//     borderRadius: 20, // Sudut membulat biar soft
-//     padding: 20,
-//     marginBottom: 15,
-//     borderWidth: 1,
-//     borderColor: "#EFEFEF", // Garis sangat tipis, tidak kaku
-//     shadowColor: "#000",
-//     shadowOffset: { width: 0, height: 2 },
-//     shadowOpacity: 0.005,
-//     shadowRadius: 15,
-//     elevation: 3,
-//   },
-//   cardHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     marginBottom: 12,
-//     alignItems: "center",
-//   },
-//   idContainer: { flexDirection: "row", alignItems: "center" },
-//   orderId: {
-//     fontSize: 10,
-//     fontWeight: "bold",
-//     color: "#642D40",
-//     letterSpacing: 1,
-//   },
-//   statusBadge: {
-//     backgroundColor: "#F4E8EC",
-//     paddingHorizontal: 10,
-//     paddingVertical: 4,
-//     borderRadius: 20,
-//   },
-//   statusText: { fontSize: 9, fontWeight: "bold", color: "#642D40" },
-//   orderName: {
-//     fontSize: 16,
-//     fontWeight: "bold",
-//     color: "#2E3E5C",
-//     marginBottom: 5,
-//   },
-//   orderPrice: {
-//     fontSize: 14,
-//     color: "#0E8744",
-//     marginBottom: 15,
-//     fontWeight: "500",
-//   },
-//   buttonRow: { flexDirection: "row", gap: 10 },
-//   smallButton: {
-//     flex: 1,
-//     paddingVertical: 12,
-//     borderRadius: 10,
-//     alignItems: "center",
-//   },
-// });
-
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
@@ -503,73 +11,14 @@ import {
   RefreshControl,
   Platform,
   StatusBar,
+  Image,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../config/supabase";
+import { useLanguage } from "../../context/LanguageContext";
 
-const translations = {
-  en: {
-    dashboard: "Dashboard",
-    active: "Active",
-    welcome: "Welcome back,",
-    commissions: "COMMISSIONS",
-    suitsProgress: "Suits in Progress",
-    aiCatalog: "AI CATALOG",
-    indexedProducts: "Indexed Products",
-    newInquiries: "Orders Waiting Approval",
-    newInquiriesSub: "Tap to check measurements, confirm price, and approve",
-    queueTitle: "Immediate Production Queue",
-    uploadProduct: "+ Upload New Product Catalog",
-    noOrders: "No approved orders in production right now.",
-    noPrice: "Price not confirmed yet",
-    detailBtn: "Detail",
-    updateBtn: "Update Status",
-    switchLang: "ID / EN",
-    steps: [
-      "Order Received",
-      "Body Measurement",
-      "Design & Material Prep",
-      "Pattern Making",
-      "Fabric Cutting",
-      "Sewing Process",
-      "Garment Fitting",
-      "Quality Control & Finishing",
-      "Ready for Pickup",
-      "Order Completed",
-    ],
-  },
-  id: {
-    dashboard: "Beranda",
-    active: "Aktif",
-    welcome: "Selamat datang,",
-    commissions: "KOMISI",
-    suitsProgress: "Pakaian Dikerjakan",
-    aiCatalog: "KATALOG AI",
-    indexedProducts: "Produk Terindeks",
-    newInquiries: "Pesanan Menunggu Approval",
-    newInquiriesSub: "Ketuk untuk cek ukuran, konfirmasi harga, dan setujui",
-    queueTitle: "Antrean Produksi",
-    uploadProduct: "+ Upload Katalog Produk Baru",
-    noOrders: "Belum ada pesanan disetujui yang sedang dikerjakan.",
-    noPrice: "Harga belum dikonfirmasi",
-    detailBtn: "Detail",
-    updateBtn: "Update Status",
-    switchLang: "EN / ID",
-    steps: [
-      "Pesanan Diterima",
-      "Pengukuran Badan",
-      "Desain & Persiapan Bahan",
-      "Pembuatan Pola",
-      "Pemotongan Kain",
-      "Proses Penjahitan",
-      "Pengepasan Pakaian",
-      "Kontrol Kualitas & Finishing",
-      "Siap Diambil",
-      "Pesanan Selesai",
-    ],
-  },
-};
+const TOTAL_PROGRESS_STEPS = 10;
 
 const ACTIVE_STATUSES = [
   "approved",
@@ -580,15 +29,24 @@ const ACTIVE_STATUSES = [
   "diproses",
 ];
 
+const COMPLETED_STATUSES = ["completed", "done", "selesai"];
+
 const ANDROID_TOP_PADDING =
   Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0;
 
-const pickProductName = (raw) => {
-  if (!raw) return null;
-  for (const key of ["name", "product_name", "title", "nama_produk"]) {
-    if (raw[key]) return raw[key];
+const pickField = (obj, candidates) => {
+  if (!obj) return null;
+  for (const key of candidates) {
+    if (obj[key] !== undefined && obj[key] !== null && obj[key] !== "") {
+      return obj[key];
+    }
   }
   return null;
+};
+
+const getFirstName = (fullName, fallback) => {
+  if (!fullName) return fallback;
+  return String(fullName).trim().split(/\s+/)[0] || fallback;
 };
 
 const formatRupiah = (value, fallback) => {
@@ -601,17 +59,22 @@ const formatRupiah = (value, fallback) => {
 };
 
 export default function DashboardScreen({ navigation }) {
+  const { language, setLanguage, t } = useLanguage();
+
   const [userData, setUserData] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
-  const [lang, setLang] = useState("id");
-  const [inquiryCount, setInquiryCount] = useState(0);
+  const [stats, setStats] = useState({
+    pending: 0,
+    waiting_customer: 0,
+    active: 0,
+    completed: 0,
+  });
   const [productCount, setProductCount] = useState(0);
 
   const skipInitialFocusRef = useRef(true);
-  const t = translations[lang];
 
   const fetchDashboardData = useCallback(
     async (tailorId, isRefresh = false) => {
@@ -629,7 +92,12 @@ export default function DashboardScreen({ navigation }) {
           console.log("Error products:", productsError);
           setProductCount(0);
           setOrders([]);
-          setInquiryCount(0);
+          setStats({
+            pending: 0,
+            waiting_customer: 0,
+            active: 0,
+            completed: 0,
+          });
           return;
         }
 
@@ -641,12 +109,31 @@ export default function DashboardScreen({ navigation }) {
         productList.forEach((p) => {
           if (!p.id) return;
           productIds.push(p.id);
-          productMap.set(p.id, pickProductName(p));
+          productMap.set(p.id, {
+            name: pickField(p, [
+              "name",
+              "product_name",
+              "title",
+              "nama_produk",
+            ]),
+            imageUrl: pickField(p, [
+              "image_url",
+              "photo_url",
+              "image",
+              "thumbnail_url",
+              "foto_url",
+            ]),
+          });
         });
 
         if (productIds.length === 0) {
           setOrders([]);
-          setInquiryCount(0);
+          setStats({
+            pending: 0,
+            waiting_customer: 0,
+            active: 0,
+            completed: 0,
+          });
           return;
         }
 
@@ -666,21 +153,35 @@ export default function DashboardScreen({ navigation }) {
 
         const allOrders = orderData || [];
 
-        // 3. Pisahkan tegas: pending -> banner approval, approved/in_progress -> antrean produksi
+        // 3. Kelompokkan status agar selaras dengan OrderApprovalScreen.js
         const pendingOrders = allOrders.filter(
           (o) => String(o.status || "").toLowerCase() === "pending",
         );
-
+        const waitingCustomerOrders = allOrders.filter(
+          (o) => String(o.status || "").toLowerCase() === "waiting_customer",
+        );
+        const completedOrders = allOrders.filter((o) =>
+          COMPLETED_STATUSES.includes(String(o.status || "").toLowerCase()),
+        );
         const activeOrders = allOrders
           .filter((o) =>
             ACTIVE_STATUSES.includes(String(o.status || "").toLowerCase()),
           )
-          .map((o) => ({
-            ...o,
-            productName: productMap.get(o.product_id) || null,
-          }));
+          .map((o) => {
+            const prod = productMap.get(o.product_id);
+            return {
+              ...o,
+              productName: prod?.name || null,
+              productImageUrl: prod?.imageUrl || null,
+            };
+          });
 
-        setInquiryCount(pendingOrders.length);
+        setStats({
+          pending: pendingOrders.length,
+          waiting_customer: waitingCustomerOrders.length,
+          active: activeOrders.length,
+          completed: completedOrders.length,
+        });
         setOrders(activeOrders);
       } catch (err) {
         console.log("Gagal fetch dashboard:", err);
@@ -732,27 +233,31 @@ export default function DashboardScreen({ navigation }) {
     return unsubscribe;
   }, [navigation, loadUserDataAndOrders]);
 
-  const toggleLanguage = () => {
-    setLang((prev) => (prev === "id" ? "en" : "id"));
+  const navigateToOrders = (initialTab) => {
+    if (navigation?.navigate) {
+      navigation.navigate("Orders", { initialTab });
+    }
   };
 
   const handleNextStep = async (orderId, currentStep) => {
     if (updatingOrderId) return;
 
-    const safeCurrent = currentStep && currentStep >= 1 ? currentStep : 1;
+    const safeCurrent = Math.min(
+      Math.max(Number(currentStep) || 1, 1),
+      TOTAL_PROGRESS_STEPS,
+    );
     const nextStep = safeCurrent + 1;
 
-    if (nextStep > t.steps.length) {
+    if (nextStep > TOTAL_PROGRESS_STEPS) {
       Alert.alert(
-        "Info",
-        lang === "id"
-          ? "Pesanan sudah selesai."
-          : "Order is already completed.",
+        t("tailorDashboard.infoTitle"),
+        t("tailorDashboard.alreadyCompleted"),
       );
       return;
     }
 
-    const nextStatus = nextStep >= t.steps.length ? "completed" : "in_progress";
+    const nextStatus =
+      nextStep >= TOTAL_PROGRESS_STEPS ? "completed" : "in_progress";
 
     setUpdatingOrderId(orderId);
     try {
@@ -765,16 +270,14 @@ export default function DashboardScreen({ navigation }) {
         .eq("id", orderId);
 
       if (error) {
-        Alert.alert("Gagal Update", error.message);
+        Alert.alert(t("tailorDashboard.updateFailTitle"), error.message);
         return;
       }
 
-      if (nextStep >= t.steps.length) {
+      if (nextStep >= TOTAL_PROGRESS_STEPS) {
         Alert.alert(
-          lang === "id" ? "Pesanan Selesai" : "Order Completed",
-          lang === "id"
-            ? "Pesanan telah selesai dan dipindahkan dari antrean aktif."
-            : "This order is completed and removed from the active queue.",
+          t("tailorDashboard.completedTitle"),
+          t("tailorDashboard.completedDesc"),
         );
       }
 
@@ -783,11 +286,8 @@ export default function DashboardScreen({ navigation }) {
       }
     } catch (err) {
       Alert.alert(
-        "Error",
-        err?.message ||
-          (lang === "id"
-            ? "Gagal memperbarui progres pesanan."
-            : "Failed to update order progress."),
+        t("tailorDashboard.errorTitle"),
+        err?.message || t("tailorDashboard.updateErrorDesc"),
       );
     } finally {
       setUpdatingOrderId(null);
@@ -796,21 +296,44 @@ export default function DashboardScreen({ navigation }) {
 
   const handleShowDetail = (item, stepName) => {
     const lines = [
-      `Order ID: #${item.id.slice(0, 8)}`,
-      `Produk: ${item.productName || "Bespoke Order"}`,
-      `Tahap: ${stepName}`,
-      `Harga: ${formatRupiah(item.total_price, t.noPrice)}`,
-      `Catatan: ${item.note || "-"}`,
+      t("tailorDashboard.detailOrderId", {
+        id: String(item.id || "")
+          .slice(0, 8)
+          .toUpperCase(),
+      }),
+      t("tailorDashboard.detailProduct", {
+        product: item.productName || t("tailorDashboard.bespokeOrder"),
+      }),
+      t("tailorDashboard.detailStep", { step: stepName }),
+      t("tailorDashboard.detailPrice", {
+        price: formatRupiah(item.total_price, t("tailorDashboard.noPrice")),
+      }),
+      t("tailorDashboard.detailNote", { note: item.note || "-" }),
     ];
-    Alert.alert(
-      lang === "id" ? "Detail Pesanan" : "Order Details",
-      lines.join("\n"),
-    );
+    Alert.alert(t("tailorDashboard.detailTitle"), lines.join("\n"));
   };
+
+  const pendingBannerTitle =
+    stats.pending === 1
+      ? t("tailorDashboard.newInquiriesOne")
+      : t("tailorDashboard.newInquiriesOther", { count: stats.pending });
+
+  const waitingBannerTitle =
+    stats.waiting_customer === 1
+      ? t("tailorDashboard.waitingBannerOne")
+      : t("tailorDashboard.waitingBannerOther", {
+          count: stats.waiting_customer,
+        });
+
+  const queueCountLabel =
+    orders.length === 1
+      ? t("tailorDashboard.queueCountOne")
+      : t("tailorDashboard.queueCountOther", { count: orders.length });
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
@@ -823,160 +346,359 @@ export default function DashboardScreen({ navigation }) {
           />
         }
       >
-        {/* Top Header Bar */}
-        <View style={styles.topBar}>
-          <View>
-            <Text style={styles.dashboardTitle}>{t.dashboard}</Text>
-            <View style={styles.activeBadgeContainer}>
-              <View style={styles.greenDot} />
-              <Text style={styles.activeText}>{t.active}</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity style={styles.langButton} onPress={toggleLanguage}>
-            <Ionicons name="language-outline" size={16} color="#642D40" />
-            <Text style={styles.langText}>{t.switchLang}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Welcome Message */}
-        <View style={styles.welcomeBox}>
-          <Text style={styles.welcomeSub}>{t.welcome}</Text>
-          <Text style={styles.welcomeName}>
-            {userData ? userData.name : "Master Tailor"}
-          </Text>
-        </View>
-
-        {/* Overview Metrics */}
-        <View style={styles.metricsGrid}>
-          <View style={styles.metricCard}>
-            <Text style={styles.metricLabel}>{t.commissions}</Text>
-            <Text style={styles.metricValue}>{orders.length}</Text>
-            <Text style={styles.metricSub}>{t.suitsProgress}</Text>
-          </View>
-
-          <View style={styles.metricCard}>
-            <Text style={styles.metricLabel}>{t.aiCatalog}</Text>
-            <Text style={styles.metricValue}>{productCount}</Text>
-            <Text style={styles.metricSub}>{t.indexedProducts}</Text>
-          </View>
-        </View>
-
-        {/* Banner Pesanan Menunggu Approval (tidak masuk Antrean Produksi sebelum disetujui) */}
-        {inquiryCount > 0 && (
-          <TouchableOpacity
-            style={styles.pendingBanner}
-            activeOpacity={0.8}
-            // Sesuaikan "Orders" jika nama route tab/halaman approval di navigator berbeda
-            onPress={() =>
-              navigation.navigate("Orders", { initialTab: "pending" })
-            }
-          >
-            <View style={styles.pendingIconWrap}>
-              <Ionicons name="time-outline" size={20} color="#B26A00" />
-            </View>
-            <View style={styles.pendingTextWrap}>
-              <Text style={styles.pendingBannerTitle}>
-                {inquiryCount} {t.newInquiries}
+        {/* Header Sapaan + Status Aktif + Tombol Ganti Bahasa (ID | EN) */}
+        <View style={styles.header}>
+          <View style={styles.headerTextWrap}>
+            <Text style={styles.greeting} numberOfLines={1}>
+              {t("tailorDashboard.greeting", {
+                name: getFirstName(
+                  userData?.name,
+                  t("tailorDashboard.defaultName"),
+                ),
+              })}
+            </Text>
+            <View style={styles.subtitleRow}>
+              <View style={styles.activeBadge}>
+                <View style={styles.greenDot} />
+                <Text style={styles.activeText}>
+                  {t("tailorDashboard.active")}
+                </Text>
+              </View>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {t("tailorDashboard.dashboard")}
               </Text>
-              <Text style={styles.pendingBannerSub}>{t.newInquiriesSub}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#642D40" />
-          </TouchableOpacity>
-        )}
+          </View>
 
-        {/* Tombol Utama: Upload Produk Katalog */}
+          <View style={styles.langToggle}>
+            <TouchableOpacity
+              style={[
+                styles.langOption,
+                language === "id" && styles.langOptionActive,
+              ]}
+              onPress={() => setLanguage("id")}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.langText,
+                  language === "id" && styles.langTextActive,
+                ]}
+              >
+                ID
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.langOption,
+                language === "en" && styles.langOptionActive,
+              ]}
+              onPress={() => setLanguage("en")}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.langText,
+                  language === "en" && styles.langTextActive,
+                ]}
+              >
+                EN
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Banner Prioritas (Pending Approval / Konfirmasi Customer) */}
+        {stats.pending > 0 ? (
+          <TouchableOpacity
+            style={styles.alertBannerWarm}
+            onPress={() => navigateToOrders("pending")}
+            activeOpacity={0.82}
+          >
+            <View style={styles.alertIconWarm}>
+              <Ionicons name="time-outline" size={18} color="#B26A00" />
+            </View>
+            <View style={styles.alertTextWrap}>
+              <Text style={styles.alertTitleWarm}>{pendingBannerTitle}</Text>
+              <Text style={styles.alertDescWarm}>
+                {t("tailorDashboard.newInquiriesSub")}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#B26A00" />
+          </TouchableOpacity>
+        ) : stats.waiting_customer > 0 ? (
+          <TouchableOpacity
+            style={styles.alertBannerBlue}
+            onPress={() => navigateToOrders("waiting_customer")}
+            activeOpacity={0.82}
+          >
+            <View style={styles.alertIconBlue}>
+              <Ionicons name="pricetag-outline" size={18} color="#1565C0" />
+            </View>
+            <View style={styles.alertTextWrap}>
+              <Text style={styles.alertTitleBlue}>{waitingBannerTitle}</Text>
+              <Text style={styles.alertDescBlue}>
+                {t("tailorDashboard.waitingBannerSub")}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#1565C0" />
+          </TouchableOpacity>
+        ) : null}
+
+        {/* Hero Card: Upload Katalog Produk (selaras dengan Hero Card AI customer) */}
         <TouchableOpacity
-          style={styles.uploadButton}
+          style={styles.heroCard}
           onPress={() =>
             navigation.navigate("UploadProductScreen", { user: userData })
           }
+          activeOpacity={0.88}
         >
-          <Ionicons
-            name="cloud-upload-outline"
-            size={20}
-            color="#FFF"
-            style={{ marginRight: 8 }}
-          />
-          <Text style={styles.uploadButtonText}>{t.uploadProduct}</Text>
+          <View style={styles.heroTop}>
+            <View style={styles.heroBadge}>
+              <Text style={styles.heroBadgeText}>
+                {t("tailorDashboard.heroBadge", { count: productCount })}
+              </Text>
+            </View>
+
+            <View style={styles.heroIconCircle}>
+              <Ionicons name="cloud-upload-outline" size={20} color="#FFF" />
+            </View>
+          </View>
+
+          <Text style={styles.heroTitle}>{t("tailorDashboard.heroTitle")}</Text>
+          <Text style={styles.heroDesc}>{t("tailorDashboard.heroDesc")}</Text>
+
+          <View style={styles.heroCta}>
+            <Text style={styles.heroCtaText}>
+              {t("tailorDashboard.heroCta")}
+            </Text>
+            <Ionicons
+              name="arrow-forward"
+              size={15}
+              color="#642D40"
+              style={{ marginLeft: 6 }}
+            />
+          </View>
         </TouchableOpacity>
 
-        {/* Immediate Production Queue (Hanya yang sudah disetujui / dikerjakan) */}
-        <View style={styles.queueHeader}>
-          <Text style={styles.sectionTitle}>{t.queueTitle}</Text>
+        {/* Ringkasan Status Pesanan (4 Kolom, selaras dengan statsCard customer) */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>
+            {t("tailorDashboard.overviewTitle")}
+          </Text>
+          <TouchableOpacity onPress={() => navigateToOrders("all")}>
+            <Text style={styles.sectionLink}>
+              {t("tailorDashboard.seeAll")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.statsCard}>
+          <TouchableOpacity
+            style={styles.statCell}
+            onPress={() => navigateToOrders("pending")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.statValue,
+                stats.pending > 0 && { color: "#B26A00" },
+              ]}
+            >
+              {stats.pending}
+            </Text>
+            <Text style={styles.statLabel}>
+              {t("tailorDashboard.statPending")}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.statDivider} />
+
+          <TouchableOpacity
+            style={styles.statCell}
+            onPress={() => navigateToOrders("waiting_customer")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.statValue,
+                stats.waiting_customer > 0 && { color: "#1565C0" },
+              ]}
+            >
+              {stats.waiting_customer}
+            </Text>
+            <Text style={styles.statLabel}>
+              {t("tailorDashboard.statConfirm")}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.statDivider} />
+
+          <TouchableOpacity
+            style={styles.statCell}
+            onPress={() => navigateToOrders("active")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.statValue,
+                stats.active > 0 && { color: "#2E7D32" },
+              ]}
+            >
+              {stats.active}
+            </Text>
+            <Text style={styles.statLabel}>
+              {t("tailorDashboard.statActive")}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.statDivider} />
+
+          <TouchableOpacity
+            style={styles.statCell}
+            onPress={() => navigateToOrders("completed")}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.statValue}>{stats.completed}</Text>
+            <Text style={styles.statLabel}>
+              {t("tailorDashboard.statCompleted")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Antrean Produksi */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>
+            {t("tailorDashboard.queueTitle")}
+          </Text>
+          <Text style={styles.sectionMeta}>{queueCountLabel}</Text>
         </View>
 
         {loading ? (
-          <ActivityIndicator
-            size="small"
-            color="#642D40"
-            style={{ marginTop: 20 }}
-          />
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="small" color="#642D40" />
+          </View>
         ) : orders.length === 0 ? (
-          <Text style={styles.emptyText}>{t.noOrders}</Text>
+          <View style={styles.emptyQueueCard}>
+            <Ionicons name="cut-outline" size={36} color="#9CA3AF" />
+            <Text style={styles.emptyQueueTitle}>
+              {t("tailorDashboard.noOrders")}
+            </Text>
+            <Text style={styles.emptyQueueSubtitle}>
+              {t("tailorDashboard.noOrdersSub")}
+            </Text>
+          </View>
         ) : (
           orders.map((item) => {
-            const safeStep =
-              item.current_step && item.current_step >= 1
-                ? item.current_step
-                : 1;
-            const stepIndex = Math.min(safeStep - 1, t.steps.length - 1);
-            const stepName = t.steps[stepIndex];
+            const clampedStep = Math.min(
+              Math.max(Number(item.current_step) || 1, 1),
+              TOTAL_PROGRESS_STEPS,
+            );
+            const stepName = t(`steps.${clampedStep}`);
+            const progressPct = Math.round(
+              (clampedStep / TOTAL_PROGRESS_STEPS) * 100,
+            );
             const isUpdating = updatingOrderId === item.id;
+            const shortId = String(item.id || "")
+              .slice(0, 8)
+              .toUpperCase();
 
             return (
-              <View key={item.id} style={styles.premiumCard}>
-                <View style={styles.cardHeader}>
-                  <View style={styles.idContainer}>
-                    <Ionicons name="shirt-outline" size={14} color="#642D40" />
-                    <Text style={styles.orderId}>
-                      {" "}
-                      ORDER #{item.id.slice(0, 8)}
-                    </Text>
-                  </View>
+              <View key={item.id} style={styles.queueCard}>
+                <View style={styles.queueCardTop}>
+                  <Text style={styles.queueEyebrow}>
+                    {t("tailorDashboard.orderLabel", { id: shortId })}
+                  </Text>
                   <View style={styles.statusBadge}>
-                    <Text style={styles.statusText}>{stepName}</Text>
+                    <Text style={styles.statusText} numberOfLines={1}>
+                      {stepName}
+                    </Text>
                   </View>
                 </View>
 
-                <Text style={styles.orderName}>
-                  {item.productName || item.note || "Bespoke Order"}
-                </Text>
-                {item.productName && item.note ? (
-                  <Text style={styles.orderNoteSub} numberOfLines={2}>
-                    {item.note}
-                  </Text>
-                ) : null}
-                <Text style={styles.orderPrice}>
-                  {formatRupiah(item.total_price, t.noPrice)}
-                </Text>
+                <View style={styles.queueBody}>
+                  {item.productImageUrl ? (
+                    <Image
+                      source={{ uri: item.productImageUrl }}
+                      style={styles.queueThumb}
+                    />
+                  ) : (
+                    <View style={styles.queueThumbFallback}>
+                      <Ionicons
+                        name="shirt-outline"
+                        size={24}
+                        color="#642D40"
+                      />
+                    </View>
+                  )}
+
+                  <View style={styles.queueInfo}>
+                    <Text style={styles.orderName} numberOfLines={1}>
+                      {item.productName ||
+                        item.note ||
+                        t("tailorDashboard.bespokeOrder")}
+                    </Text>
+                    {item.productName && item.note ? (
+                      <Text style={styles.orderNoteSub} numberOfLines={1}>
+                        {item.note}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.orderPrice}>
+                      {formatRupiah(
+                        item.total_price,
+                        t("tailorDashboard.noPrice"),
+                      )}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.progressWrap}>
+                  <View style={styles.progressHeader}>
+                    <Text style={styles.progressStepName}>{stepName}</Text>
+                    <Text style={styles.progressCounter}>
+                      {clampedStep}/{TOTAL_PROGRESS_STEPS}
+                    </Text>
+                  </View>
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${progressPct}%` },
+                      ]}
+                    />
+                  </View>
+                </View>
 
                 <View style={styles.buttonRow}>
                   <TouchableOpacity
-                    style={[
-                      styles.smallButton,
-                      styles.detailBtn,
-                      { marginRight: 10 },
-                    ]}
+                    style={[styles.actionBtn, styles.detailBtn]}
                     onPress={() => handleShowDetail(item, stepName)}
                     disabled={isUpdating}
+                    activeOpacity={0.78}
                   >
-                    <Text style={styles.detailBtnText}>{t.detailBtn}</Text>
+                    <Text style={styles.detailBtnText}>
+                      {t("tailorDashboard.detailBtn")}
+                    </Text>
                   </TouchableOpacity>
+
+                  <View style={{ width: 10 }} />
 
                   <TouchableOpacity
                     style={[
-                      styles.smallButton,
+                      styles.actionBtn,
                       styles.updateBtn,
-                      isUpdating && { opacity: 0.7 },
+                      isUpdating && styles.btnDisabled,
                     ]}
                     onPress={() => handleNextStep(item.id, item.current_step)}
                     disabled={isUpdating}
+                    activeOpacity={0.82}
                   >
                     {isUpdating ? (
                       <ActivityIndicator size="small" color="#FFF" />
                     ) : (
-                      <Text style={styles.updateBtnText}>{t.updateBtn}</Text>
+                      <Text style={styles.updateBtnText}>
+                        {t("tailorDashboard.updateBtn")}
+                      </Text>
                     )}
                   </TouchableOpacity>
                 </View>
@@ -996,205 +718,442 @@ const styles = StyleSheet.create({
     paddingTop: ANDROID_TOP_PADDING,
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 112,
   },
-  topBar: {
+
+  // --- HEADER & LANGUAGE TOGGLE ---
+  header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
-    marginTop: 6,
+    marginBottom: 18,
   },
-  dashboardTitle: { fontSize: 22, fontWeight: "bold", color: "#2E3E5C" },
-  activeBadgeContainer: {
+  headerTextWrap: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  greeting: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: "#642D40",
+    letterSpacing: -0.3,
+  },
+  subtitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F4E8EC",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    alignSelf: "flex-start",
     marginTop: 4,
+  },
+  activeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#E8F5E9",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginRight: 8,
   },
   greenDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#0E8744",
+    backgroundColor: "#2E7D32",
     marginRight: 5,
   },
-  activeText: { fontSize: 11, fontWeight: "bold", color: "#642D40" },
-  langButton: {
+  activeText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: "#2E7D32",
+  },
+  subtitle: {
+    fontSize: 12.5,
+    color: "#7A6F73",
+    flexShrink: 1,
+  },
+  langToggle: {
     flexDirection: "row",
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#E5E9F2",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
     alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    borderRadius: 18,
+    padding: 3,
+    shadowColor: "#642D40",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  langOption: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 14,
+    minWidth: 38,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  langOptionActive: {
+    backgroundColor: "#642D40",
   },
   langText: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: "#642D40",
-    marginLeft: 4,
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#7A6F73",
   },
-  welcomeBox: { marginBottom: 20 },
-  welcomeSub: { fontSize: 13, color: "#7D8597" },
-  welcomeName: { fontSize: 20, fontWeight: "bold", color: "#642D40" },
-  metricsGrid: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 16,
+  langTextActive: {
+    color: "#FFFFFF",
   },
-  metricCard: {
-    width: "48%",
-    backgroundColor: "#FFF",
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  metricLabel: {
-    fontSize: 9,
-    fontWeight: "bold",
-    color: "#7D8597",
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  metricValue: {
-    fontSize: 26,
-    fontWeight: "bold",
-    color: "#2E3E5C",
-    marginBottom: 2,
-  },
-  metricSub: { fontSize: 11, color: "#A02040" },
-  pendingBanner: {
+
+  // --- BANNER PRIORITAS ---
+  alertBannerWarm: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF3E0",
+    backgroundColor: "#FFF8EE",
     borderWidth: 1,
     borderColor: "#FFE0B2",
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 13,
     marginBottom: 16,
   },
-  pendingIconWrap: {
+  alertIconWarm: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#FFE8C2",
+    backgroundColor: "#FFEDD5",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    marginRight: 11,
   },
-  pendingTextWrap: { flex: 1, paddingRight: 8 },
-  pendingBannerTitle: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#642D40",
+  alertTitleWarm: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#B26A00",
   },
-  pendingBannerSub: {
-    fontSize: 12,
+  alertDescWarm: {
+    fontSize: 11.5,
     color: "#7C4D00",
     marginTop: 2,
-    lineHeight: 16,
   },
-  uploadButton: {
-    backgroundColor: "#642D40",
-    height: 52,
-    borderRadius: 14,
+  alertBannerBlue: {
     flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F0F7FF",
+    borderWidth: 1,
+    borderColor: "#BBDEFB",
+    borderRadius: 16,
+    padding: 13,
+    marginBottom: 16,
+  },
+  alertIconBlue: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#DCEEFF",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 25,
+    marginRight: 11,
+  },
+  alertTitleBlue: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1565C0",
+  },
+  alertDescBlue: {
+    fontSize: 11.5,
+    color: "#1E3A5F",
+    marginTop: 2,
+  },
+  alertTextWrap: {
+    flex: 1,
+    marginRight: 10,
+  },
+
+  // --- HERO CARD UPLOAD KATALOG ---
+  heroCard: {
+    backgroundColor: "#642D40",
+    borderRadius: 22,
+    padding: 20,
+    marginBottom: 22,
     shadowColor: "#642D40",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
     elevation: 4,
   },
-  uploadButtonText: { color: "#FFF", fontSize: 15, fontWeight: "bold" },
-  queueHeader: {
+  heroTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 15,
+    marginBottom: 14,
   },
-  sectionTitle: { fontSize: 15, fontWeight: "bold", color: "#2E3E5C" },
-  emptyText: {
-    textAlign: "center",
-    color: "#7D8597",
-    marginTop: 20,
-    fontStyle: "italic",
+  heroBadge: {
+    backgroundColor: "#F9F6F6",
+    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
-  premiumCard: {
-    backgroundColor: "#FFF",
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: "#EFEFEF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    alignItems: "center",
-  },
-  idContainer: { flexDirection: "row", alignItems: "center" },
-  orderId: {
-    fontSize: 10,
-    fontWeight: "bold",
+  heroBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
     color: "#642D40",
-    letterSpacing: 1,
+  },
+  heroIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  heroDesc: {
+    fontSize: 12.5,
+    color: "rgba(255,255,255,0.85)",
+    marginTop: 5,
+    lineHeight: 18,
+  },
+  heroCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginTop: 16,
+  },
+  heroCtaText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#642D40",
+  },
+
+  // --- SECTION HEADER ---
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 16.5,
+    fontWeight: "700",
+    color: "#642D40",
+  },
+  sectionLink: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#8B4C62",
+  },
+  sectionMeta: {
+    fontSize: 12,
+    color: "#8B7F83",
+  },
+
+  // --- RINGKASAN STATUS 4 KOLOM ---
+  statsCard: {
+    flexDirection: "row",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    paddingVertical: 16,
+    marginBottom: 22,
+  },
+  statCell: {
+    flex: 1,
+    alignItems: "center",
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#1F2937",
+  },
+  statLabel: {
+    fontSize: 11,
+    color: "#7A6F73",
+    marginTop: 3,
+    fontWeight: "500",
+  },
+  statDivider: {
+    width: 1,
+    backgroundColor: "#EFE8EB",
+    marginVertical: 4,
+  },
+
+  // --- ANTREAN PRODUKSI ---
+  loadingCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    paddingVertical: 28,
+    alignItems: "center",
+  },
+  emptyQueueCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    padding: 28,
+    alignItems: "center",
+  },
+  emptyQueueTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#642D40",
+    marginTop: 10,
+    textAlign: "center",
+  },
+  emptyQueueSubtitle: {
+    fontSize: 12,
+    color: "#8B7F83",
+    marginTop: 4,
+    textAlign: "center",
+    lineHeight: 17,
+  },
+  queueCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    padding: 15,
+    marginBottom: 12,
+    shadowColor: "#642D40",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  queueCardTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  queueEyebrow: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#8B7F83",
+    letterSpacing: 0.3,
   },
   statusBadge: {
-    backgroundColor: "#F4E8EC",
+    backgroundColor: "#E8F5E9",
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    maxWidth: "58%",
+    paddingVertical: 3,
+    borderRadius: 12,
+    maxWidth: "56%",
   },
-  statusText: { fontSize: 9, fontWeight: "bold", color: "#642D40" },
+  statusText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: "#2E7D32",
+  },
+  queueBody: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  queueThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    backgroundColor: "#F3F4F6",
+  },
+  queueThumbFallback: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    backgroundColor: "#F4ECEF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  queueInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
   orderName: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#2E3E5C",
-    marginBottom: 4,
+    fontSize: 14.5,
+    fontWeight: "700",
+    color: "#1F2937",
   },
   orderNoteSub: {
     fontSize: 12,
-    color: "#7D8597",
-    marginBottom: 6,
+    color: "#7A6F73",
+    marginTop: 1,
   },
   orderPrice: {
-    fontSize: 14,
-    color: "#0E8744",
-    marginBottom: 15,
-    fontWeight: "500",
+    fontSize: 13.5,
+    fontWeight: "700",
+    color: "#642D40",
+    marginTop: 3,
   },
-  buttonRow: { flexDirection: "row" },
-  smallButton: {
+  progressWrap: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#F3ECEF",
+  },
+  progressHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  progressStepName: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#2E7D32",
+  },
+  progressCounter: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#7A6F73",
+  },
+  progressTrack: {
+    height: 6,
+    backgroundColor: "#E8F5E9",
+    borderRadius: 3,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    backgroundColor: "#2E7D32",
+    borderRadius: 3,
+  },
+  buttonRow: {
+    flexDirection: "row",
+    marginTop: 12,
+  },
+  actionBtn: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 42,
+    minHeight: 40,
   },
-  detailBtn: { backgroundColor: "#F4F5F7" },
-  detailBtnText: { color: "#2E3E5C", fontWeight: "bold", fontSize: 12 },
-  updateBtn: { backgroundColor: "#642D40" },
-  updateBtnText: { color: "#FFF", fontWeight: "bold", fontSize: 12 },
+  detailBtn: {
+    backgroundColor: "#F4ECEF",
+  },
+  detailBtnText: {
+    color: "#642D40",
+    fontWeight: "600",
+    fontSize: 13,
+  },
+  updateBtn: {
+    backgroundColor: "#642D40",
+  },
+  updateBtnText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  btnDisabled: {
+    opacity: 0.65,
+  },
 });

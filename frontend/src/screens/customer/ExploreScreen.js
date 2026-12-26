@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
 import {
   View,
   Text,
@@ -21,6 +27,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../../config/supabase";
 import { Ionicons } from "@expo/vector-icons";
+import { useLanguage } from "../../context/LanguageContext";
 
 // ============================================================
 // KONFIGURASI AWAL (sesuaikan bila diperlukan)
@@ -55,29 +62,6 @@ const MEASUREMENT_COLUMNS = [
   "notes",
 ].join(", ");
 
-const HOW_TO_ORDER_STEPS = [
-  {
-    step: "1",
-    title: "Pilih Model Katalog",
-    desc: "Cari produk dari daftar katalog tailor di bawah lalu tekan tombol Order.",
-  },
-  {
-    step: "2",
-    title: "Isi Catatan & Cek Ukuran",
-    desc: "Tambahkan catatan request jika ada. Pastikan ukuran tubuh di menu Profil sudah sesuai.",
-  },
-  {
-    step: "3",
-    title: "Masuk Antrean Approval",
-    desc: "Pesanan dikirim dengan status Pending dan masuk ke antrean tailor untuk ditinjau.",
-  },
-  {
-    step: "4",
-    title: "Disetujui & Mulai Dikerjakan",
-    desc: "Setelah tailor menekan Approve, pesanan resmi diterima dan progres pengerjaan bisa dipantau.",
-  },
-];
-
 const ANDROID_TOP_PADDING =
   Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0;
 
@@ -104,8 +88,7 @@ const normalizeProduct = (raw) => {
     id: raw.id,
     tailorUserId: pickField(raw, PRODUCT_TAILOR_FK_CANDIDATES),
     name:
-      pickField(raw, ["name", "product_name", "title", "nama_produk"]) ||
-      "Produk Jahit",
+      pickField(raw, ["name", "product_name", "title", "nama_produk"]) || "",
     price: validPrice,
     category: pickField(raw, ["category", "kategori", "type"]) || "",
     description: pickField(raw, ["description", "deskripsi", "detail"]) || "",
@@ -119,9 +102,9 @@ const normalizeProduct = (raw) => {
   };
 };
 
-const formatRupiah = (value) => {
+const formatRupiah = (value, fallback) => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
-    return "Harga dikonfirmasi tailor";
+    return fallback;
   }
   const rounded = Math.round(Number(value));
   return `Rp ${rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
@@ -129,7 +112,7 @@ const formatRupiah = (value) => {
 
 const getInitials = (name) => {
   if (!name || name === "-") return "T";
-  const parts = name.trim().split(/\s+/);
+  const parts = String(name).trim().split(/\s+/);
   if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
   return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
 };
@@ -143,6 +126,10 @@ const countFilledMeasurements = (measurement) => {
 };
 
 export default function TailorsScreen() {
+  const { t, tc } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const [userData, setUserData] = useState(null);
   const [tailors, setTailors] = useState([]);
   const [customerMeasurement, setCustomerMeasurement] = useState(null);
@@ -162,6 +149,32 @@ export default function TailorsScreen() {
   const [orderNote, setOrderNote] = useState("");
   const [loadingMeasurement, setLoadingMeasurement] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const howToOrderSteps = useMemo(
+    () => [
+      {
+        step: "1",
+        title: t("tailors.step1Title"),
+        desc: t("tailors.step1Desc"),
+      },
+      {
+        step: "2",
+        title: t("tailors.step2Title"),
+        desc: t("tailors.step2Desc"),
+      },
+      {
+        step: "3",
+        title: t("tailors.step3Title"),
+        desc: t("tailors.step3Desc"),
+      },
+      {
+        step: "4",
+        title: t("tailors.step4Title"),
+        desc: t("tailors.step4Desc"),
+      },
+    ],
+    [t],
+  );
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -211,11 +224,11 @@ export default function TailorsScreen() {
         const products = productMap.get(prof.id) || [];
         return {
           id: prof.id,
-          ownerName: prof.name || "Tailor",
+          ownerName: prof.name || "",
           email: prof.email || "-",
           phoneNumber: prof.phone_number || "",
           avatarUrl: prof.avatar_url || null,
-          atelierName: detail?.atelier_name || prof.name || "Atelier",
+          atelierName: detail?.atelier_name || prof.name || "",
           address: detail?.address || "",
           yearEstablished: detail?.year_established ?? null,
           description: detail?.description || "",
@@ -235,7 +248,7 @@ export default function TailorsScreen() {
 
       setSelectedTailor((prev) => {
         if (!prev) return null;
-        return merged.find((t) => t.id === prev.id) || prev;
+        return merged.find((tailor) => tailor.id === prev.id) || prev;
       });
 
       if (session?.id) {
@@ -253,9 +266,8 @@ export default function TailorsScreen() {
       }
     } catch (err) {
       Alert.alert(
-        "Gagal Memuat Daftar Tailor",
-        err?.message ||
-          "Periksa koneksi internet dan izin akses tabel Supabase.",
+        tRef.current("tailors.loadErrorTitle"),
+        err?.message || tRef.current("tailors.loadErrorDesc"),
       );
     } finally {
       setInitialLoading(false);
@@ -271,12 +283,12 @@ export default function TailorsScreen() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return tailors;
     return tailors.filter(
-      (t) =>
-        t.atelierName.toLowerCase().includes(q) ||
-        t.ownerName.toLowerCase().includes(q) ||
-        t.address.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        t.products.some((p) => p.name.toLowerCase().includes(q)),
+      (tailor) =>
+        tailor.atelierName.toLowerCase().includes(q) ||
+        tailor.ownerName.toLowerCase().includes(q) ||
+        tailor.address.toLowerCase().includes(q) ||
+        tailor.description.toLowerCase().includes(q) ||
+        tailor.products.some((p) => p.name.toLowerCase().includes(q)),
     );
   }, [tailors, searchQuery]);
 
@@ -318,8 +330,8 @@ export default function TailorsScreen() {
   const handleStartOrder = (product) => {
     if (!userData?.id) {
       Alert.alert(
-        "Login Diperlukan",
-        "Silakan login terlebih dahulu untuk membuat pesanan.",
+        t("tailors.loginRequiredTitle"),
+        t("tailors.loginRequiredDesc"),
       );
       return;
     }
@@ -339,11 +351,17 @@ export default function TailorsScreen() {
 
   const handleSubmitOrder = async () => {
     if (!userData?.id) {
-      Alert.alert("Sesi Tidak Valid", "Silakan login ulang terlebih dahulu.");
+      Alert.alert(
+        t("tailors.invalidSessionTitle"),
+        t("tailors.invalidSessionDesc"),
+      );
       return;
     }
     if (!selectedProduct?.id) {
-      Alert.alert("Error", "Produk yang dipilih tidak valid.");
+      Alert.alert(
+        t("tailors.invalidProductTitle"),
+        t("tailors.invalidProductDesc"),
+      );
       return;
     }
 
@@ -366,21 +384,25 @@ export default function TailorsScreen() {
 
       if (insertError) throw insertError;
 
-      const productName = selectedProduct.name;
-      const atelierName = selectedTailor?.atelierName || "tailor";
+      const productName = selectedProduct.name || t("common.defaultProduct");
+      const atelierName =
+        selectedTailor?.atelierName || t("common.defaultTailor");
 
       setOrderNote("");
       setSelectedProduct(null);
       setModalView("detail");
 
       Alert.alert(
-        "Permintaan Order Terkirim",
-        `Pesanan "${productName}" sudah masuk ke antrean ${atelierName} dengan status Pending (Menunggu Approval).\n\nPesanan akan mulai dikerjakan setelah disetujui oleh tailor.`,
+        t("tailors.orderSentTitle"),
+        t("tailors.orderSentBody", {
+          product: productName,
+          atelier: atelierName,
+        }),
       );
     } catch (err) {
       Alert.alert(
-        "Gagal Mengirim Order",
-        err?.message || "Tidak dapat menyimpan pesanan ke database.",
+        t("tailors.orderFailTitle"),
+        err?.message || t("tailors.orderFailDesc"),
       );
     } finally {
       setSubmittingOrder(false);
@@ -393,13 +415,22 @@ export default function TailorsScreen() {
     try {
       await Linking.openURL(`tel:${cleaned}`);
     } catch (_) {
-      Alert.alert("Kontak Tailor", `Nomor telepon: ${phoneNumber}`);
+      Alert.alert(
+        t("common.contactTitle"),
+        t("common.phoneLabel", { phone: phoneNumber }),
+      );
     }
   };
 
   const renderTailorCard = ({ item }) => {
     const productCount = item.products.length;
     const previewProducts = item.products.slice(0, 2);
+    const displayAtelier = item.atelierName || t("tailors.defaultAtelier");
+    const displayOwner = item.ownerName || t("common.defaultTailor");
+    const catalogCountLabel =
+      productCount === 1
+        ? t("tailors.catalogCountOne")
+        : t("tailors.catalogCountOther", { count: productCount });
 
     return (
       <TouchableOpacity
@@ -413,29 +444,29 @@ export default function TailorsScreen() {
           ) : (
             <View style={styles.avatarFallback}>
               <Text style={styles.avatarInitials}>
-                {getInitials(item.atelierName)}
+                {getInitials(displayAtelier)}
               </Text>
             </View>
           )}
 
           <View style={styles.cardInfo}>
             <Text style={styles.atelierName} numberOfLines={1}>
-              {item.atelierName}
+              {displayAtelier}
             </Text>
             <Text style={styles.ownerName} numberOfLines={1}>
-              Oleh {item.ownerName}
+              {t("tailors.cardOwner", { name: displayOwner })}
             </Text>
 
             <View style={styles.badgeRow}>
               <View style={styles.badgeSoft}>
                 <Ionicons name="pricetags-outline" size={12} color="#642D40" />
-                <Text style={styles.badgeSoftText}>{productCount} katalog</Text>
+                <Text style={styles.badgeSoftText}>{catalogCountLabel}</Text>
               </View>
 
               {item.yearEstablished != null ? (
                 <View style={styles.badgeNeutral}>
                   <Text style={styles.badgeNeutralText}>
-                    Sejak {item.yearEstablished}
+                    {t("tailors.sinceYear", { year: item.yearEstablished })}
                   </Text>
                 </View>
               ) : null}
@@ -463,20 +494,22 @@ export default function TailorsScreen() {
             {previewProducts.map((p) => (
               <View key={String(p.id)} style={styles.previewChip}>
                 <Text style={styles.previewChipText} numberOfLines={1}>
-                  {p.name}
+                  {p.name || t("common.defaultProduct")}
                 </Text>
               </View>
             ))}
             {productCount > 2 && (
               <Text style={styles.previewMore}>
-                +{productCount - 2} lainnya
+                {t("tailors.moreProducts", { count: productCount - 2 })}
               </Text>
             )}
           </View>
         )}
 
         <View style={styles.cardFooterBtn}>
-          <Text style={styles.cardFooterBtnText}>Lihat Detail & Katalog</Text>
+          <Text style={styles.cardFooterBtnText}>
+            {t("tailors.viewDetailBtn")}
+          </Text>
           <Ionicons name="chevron-forward" size={16} color="#FFF" />
         </View>
       </TouchableOpacity>
@@ -488,13 +521,23 @@ export default function TailorsScreen() {
   const isMeasurementComplete =
     filledMeasurementCount === totalMeasurementCount;
 
+  const selectedAtelierDisplay =
+    selectedTailor?.atelierName || t("tailors.defaultAtelier");
+  const selectedOwnerDisplay =
+    selectedTailor?.ownerName || t("common.defaultTailor");
+  const selectedProductCount = selectedTailor?.products.length || 0;
+  const selectedItemCountLabel =
+    selectedProductCount === 1
+      ? t("tailors.itemCountOne")
+      : t("tailors.itemCountOther", { count: selectedProductCount });
+
   if (initialLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#642D40" />
-          <Text style={styles.loadingText}>Memuat daftar tailor...</Text>
+          <Text style={styles.loadingText}>{t("tailors.loadingText")}</Text>
         </View>
       </SafeAreaView>
     );
@@ -505,11 +548,8 @@ export default function TailorsScreen() {
       <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
 
       <View style={styles.header}>
-        <Text style={styles.title}>Daftar Tailor</Text>
-        <Text style={styles.subtitle}>
-          Pilih atelier untuk melihat detail usaha, katalog produk, dan cara
-          order
-        </Text>
+        <Text style={styles.title}>{t("tailors.title")}</Text>
+        <Text style={styles.subtitle}>{t("tailors.subtitle")}</Text>
 
         {tailors.length > 0 && (
           <View style={styles.searchWrap}>
@@ -521,7 +561,7 @@ export default function TailorsScreen() {
             />
             <TextInput
               style={styles.searchInput}
-              placeholder="Cari nama atelier, lokasi, atau produk..."
+              placeholder={t("tailors.searchPlaceholder")}
               placeholderTextColor="#9CA3AF"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -562,13 +602,13 @@ export default function TailorsScreen() {
             <Ionicons name="storefront-outline" size={56} color="#642D40" />
             <Text style={styles.emptyTitle}>
               {searchQuery.trim()
-                ? "Tailor Tidak Ditemukan"
-                : "Belum Ada Tailor Terdaftar"}
+                ? t("tailors.searchEmptyTitle")
+                : t("tailors.emptyTitle")}
             </Text>
             <Text style={styles.emptySubtitle}>
               {searchQuery.trim()
-                ? `Tidak ada hasil untuk "${searchQuery}".`
-                : "Daftar atelier dan katalog jahit akan muncul di sini setelah tailor mendaftar."}
+                ? t("tailors.searchEmptySubtitle", { query: searchQuery })
+                : t("tailors.emptySubtitle")}
             </Text>
           </View>
         }
@@ -604,8 +644,9 @@ export default function TailorsScreen() {
 
               <Text style={styles.modalTitle} numberOfLines={1}>
                 {modalView === "order"
-                  ? "Form Order"
-                  : selectedTailor?.atelierName || "Detail Tailor"}
+                  ? t("tailors.formOrderTitle")
+                  : selectedTailor?.atelierName ||
+                    t("tailors.detailModalFallback")}
               </Text>
 
               <TouchableOpacity
@@ -633,21 +674,25 @@ export default function TailorsScreen() {
                     ) : (
                       <View style={styles.detailAvatarFallback}>
                         <Text style={styles.detailAvatarInitials}>
-                          {getInitials(selectedTailor.atelierName)}
+                          {getInitials(selectedAtelierDisplay)}
                         </Text>
                       </View>
                     )}
 
                     <View style={styles.cardInfo}>
                       <Text style={styles.detailAtelierName}>
-                        {selectedTailor.atelierName}
+                        {selectedAtelierDisplay}
                       </Text>
                       <Text style={styles.ownerName}>
-                        Pemilik: {selectedTailor.ownerName}
+                        {t("tailors.detailOwner", {
+                          name: selectedOwnerDisplay,
+                        })}
                       </Text>
                       {selectedTailor.yearEstablished != null ? (
                         <Text style={styles.yearText}>
-                          Berdiri sejak {selectedTailor.yearEstablished}
+                          {t("tailors.establishedSince", {
+                            year: selectedTailor.yearEstablished,
+                          })}
                         </Text>
                       ) : null}
                     </View>
@@ -663,8 +708,7 @@ export default function TailorsScreen() {
                       style={styles.infoIcon}
                     />
                     <Text style={styles.infoText}>
-                      {selectedTailor.address ||
-                        "Alamat belum dilengkapi tailor"}
+                      {selectedTailor.address || t("tailors.addressMissing")}
                     </Text>
                   </View>
 
@@ -686,14 +730,15 @@ export default function TailorsScreen() {
                       style={styles.infoIcon}
                     />
                     <Text style={styles.infoText}>
-                      {selectedTailor.phoneNumber ||
-                        "Nomor telepon belum diisi"}
+                      {selectedTailor.phoneNumber || t("tailors.phoneMissing")}
                     </Text>
                   </View>
 
                   {selectedTailor.description ? (
                     <View style={styles.descBox}>
-                      <Text style={styles.descLabel}>Tentang Atelier</Text>
+                      <Text style={styles.descLabel}>
+                        {t("tailors.aboutAtelier")}
+                      </Text>
                       <Text style={styles.descValue}>
                         {selectedTailor.description}
                       </Text>
@@ -714,7 +759,9 @@ export default function TailorsScreen() {
                         color="#642D40"
                         style={styles.btnIcon}
                       />
-                      <Text style={styles.contactBtnText}>Hubungi Tailor</Text>
+                      <Text style={styles.contactBtnText}>
+                        {t("tailors.callTailorBtn")}
+                      </Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -732,7 +779,9 @@ export default function TailorsScreen() {
                         color="#642D40"
                         style={styles.btnIcon}
                       />
-                      <Text style={styles.sectionTitle}>Cara Order</Text>
+                      <Text style={styles.sectionTitle}>
+                        {t("tailors.howToOrderTitle")}
+                      </Text>
                     </View>
                     <Ionicons
                       name={showHowToOrder ? "chevron-up" : "chevron-down"}
@@ -743,12 +792,12 @@ export default function TailorsScreen() {
 
                   {showHowToOrder && (
                     <View style={styles.howToStepsWrap}>
-                      {HOW_TO_ORDER_STEPS.map((item, idx) => (
+                      {howToOrderSteps.map((item, idx) => (
                         <View
                           key={item.step}
                           style={[
                             styles.stepRow,
-                            idx === HOW_TO_ORDER_STEPS.length - 1 &&
+                            idx === howToOrderSteps.length - 1 &&
                               styles.noMarginBottom,
                           ]}
                         >
@@ -766,9 +815,11 @@ export default function TailorsScreen() {
                 </View>
 
                 <View style={styles.catalogHeader}>
-                  <Text style={styles.sectionTitle}>Katalog Produk</Text>
+                  <Text style={styles.sectionTitle}>
+                    {t("tailors.catalogSectionTitle")}
+                  </Text>
                   <Text style={styles.catalogCount}>
-                    {selectedTailor.products.length} item
+                    {selectedItemCountLabel}
                   </Text>
                 </View>
 
@@ -776,11 +827,10 @@ export default function TailorsScreen() {
                   <View style={styles.emptyCatalogBox}>
                     <Ionicons name="shirt-outline" size={36} color="#9CA3AF" />
                     <Text style={styles.emptyCatalogTitle}>
-                      Belum Ada Produk di Katalog
+                      {t("tailors.emptyCatalogTitle")}
                     </Text>
                     <Text style={styles.emptyCatalogSubtitle}>
-                      Tailor ini belum mengunggah daftar produk yang dapat
-                      dipesan.
+                      {t("tailors.emptyCatalogSubtitle")}
                     </Text>
                   </View>
                 ) : (
@@ -805,14 +855,17 @@ export default function TailorsScreen() {
                         <View style={styles.productInfo}>
                           {product.category ? (
                             <Text style={styles.productCategory}>
-                              {product.category}
+                              {tc(product.category)}
                             </Text>
                           ) : null}
                           <Text style={styles.productName} numberOfLines={2}>
-                            {product.name}
+                            {product.name || t("common.defaultProduct")}
                           </Text>
                           <Text style={styles.productPrice}>
-                            {formatRupiah(product.price)}
+                            {formatRupiah(
+                              product.price,
+                              t("common.priceByTailor"),
+                            )}
                           </Text>
                         </View>
                       </View>
@@ -834,7 +887,9 @@ export default function TailorsScreen() {
                           color="#FFF"
                           style={styles.btnIcon}
                         />
-                        <Text style={styles.orderButtonText}>Order</Text>
+                        <Text style={styles.orderButtonText}>
+                          {t("tailors.orderBtn")}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   ))
@@ -868,13 +923,16 @@ export default function TailorsScreen() {
 
                     <View style={styles.productInfo}>
                       <Text style={styles.orderTailorLabel} numberOfLines={1}>
-                        {selectedTailor.atelierName}
+                        {selectedAtelierDisplay}
                       </Text>
                       <Text style={styles.productName} numberOfLines={2}>
-                        {selectedProduct.name}
+                        {selectedProduct.name || t("common.defaultProduct")}
                       </Text>
                       <Text style={styles.productPrice}>
-                        {formatRupiah(selectedProduct.price)}
+                        {formatRupiah(
+                          selectedProduct.price,
+                          t("common.priceByTailor"),
+                        )}
                       </Text>
                     </View>
                   </View>
@@ -888,9 +946,11 @@ export default function TailorsScreen() {
                     style={styles.approvalIcon}
                   />
                   <Text style={styles.approvalInfoText}>
-                    Order ini akan masuk ke antrean tailor dengan status{" "}
-                    <Text style={styles.boldText}>Pending</Text> dan wajib
-                    di-approve oleh tailor sebelum mulai dikerjakan.
+                    {t("tailors.approvalInfoBefore")}
+                    <Text style={styles.boldText}>
+                      {t("tailors.approvalStatusBadge")}
+                    </Text>
+                    {t("tailors.approvalInfoAfter")}
                   </Text>
                 </View>
 
@@ -922,23 +982,28 @@ export default function TailorsScreen() {
                       ]}
                     >
                       {loadingMeasurement
-                        ? "Memeriksa ukuran tubuh..."
+                        ? t("tailors.checkingMeas")
                         : isMeasurementComplete
-                          ? "Ukuran tubuh lengkap (6/6)"
-                          : `Ukuran tubuh terisi ${filledMeasurementCount}/${totalMeasurementCount}`}
+                          ? t("tailors.measComplete", {
+                              total: totalMeasurementCount,
+                            })
+                          : t("tailors.measPartial", {
+                              filled: filledMeasurementCount,
+                              total: totalMeasurementCount,
+                            })}
                     </Text>
                   </View>
                   <Text style={styles.measCheckDesc}>
                     {isMeasurementComplete
-                      ? "Tailor dapat langsung membaca data ukuran kamu saat meninjau pesanan."
-                      : "Kamu tetap bisa mengirim order sekarang, lalu lengkapi ukuran tubuh di menu Profil agar memudahkan tailor saat approval."}
+                      ? t("tailors.measDescComplete")
+                      : t("tailors.measDescIncomplete")}
                   </Text>
                 </View>
 
-                <Text style={styles.label}>Catatan Pesanan (Opsional)</Text>
+                <Text style={styles.label}>{t("tailors.noteLabel")}</Text>
                 <TextInput
                   style={[styles.input, styles.multilineInput]}
-                  placeholder="Contoh: Warna maroon, bahan katun, target selesai 2 minggu"
+                  placeholder={t("tailors.notePlaceholder")}
                   placeholderTextColor="#9CA3AF"
                   value={orderNote}
                   onChangeText={setOrderNote}
@@ -949,9 +1014,14 @@ export default function TailorsScreen() {
                 />
 
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Estimasi Total</Text>
+                  <Text style={styles.totalLabel}>
+                    {t("tailors.totalEstimateLabel")}
+                  </Text>
                   <Text style={styles.totalValue}>
-                    {formatRupiah(selectedProduct.price)}
+                    {formatRupiah(
+                      selectedProduct.price,
+                      t("common.priceByTailor"),
+                    )}
                   </Text>
                 </View>
 
@@ -962,7 +1032,9 @@ export default function TailorsScreen() {
                     disabled={submittingOrder}
                     activeOpacity={0.7}
                   >
-                    <Text style={styles.cancelText}>Kembali</Text>
+                    <Text style={styles.cancelText}>
+                      {t("tailors.backBtn")}
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -978,7 +1050,7 @@ export default function TailorsScreen() {
                       <ActivityIndicator size="small" color="#FFF" />
                     ) : (
                       <Text style={styles.submitButtonText}>
-                        Kirim Permintaan Order
+                        {t("tailors.submitOrderBtn")}
                       </Text>
                     )}
                   </TouchableOpacity>

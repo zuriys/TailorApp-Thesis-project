@@ -5,6 +5,7 @@ import { createStackNavigator } from "@react-navigation/stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { LanguageProvider } from "./src/context/LanguageContext";
 
 // Import Halaman
 import LoginScreen from "./src/screens/LoginScreen";
@@ -249,29 +250,31 @@ export default function App() {
   const [userSession, setUserSession] = useState(null);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          {userSession == null ? (
-            <>
-              <Stack.Screen name="Login">
-                {(props) => (
-                  <LoginScreen
-                    {...props}
-                    onLoginSuccess={(data) => setUserSession(data)}
-                  />
-                )}
-              </Stack.Screen>
-              <Stack.Screen name="Register" component={RegisterScreen} />
-            </>
-          ) : userSession.role === "tailor" ? (
-            // Menggunakan TailorNavigator, bukan TailorTabs langsung
-            <Stack.Screen name="TailorMain" component={TailorNavigator} />
-          ) : (
-            <Stack.Screen name="CustomerMain" component={CustomerTabs} />
-          )}
-        </Stack.Navigator>
-      </NavigationContainer>
-    </GestureHandlerRootView>
+    <LanguageProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <NavigationContainer>
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            {userSession == null ? (
+              <>
+                <Stack.Screen name="Login">
+                  {(props) => (
+                    <LoginScreen
+                      {...props}
+                      onLoginSuccess={(data) => setUserSession(data)}
+                    />
+                  )}
+                </Stack.Screen>
+                <Stack.Screen name="Register" component={RegisterScreen} />
+              </>
+            ) : userSession.role === "tailor" ? (
+              // Menggunakan TailorNavigator, bukan TailorTabs langsung
+              <Stack.Screen name="TailorMain" component={TailorNavigator} />
+            ) : (
+              <Stack.Screen name="CustomerMain" component={CustomerTabs} />
+            )}
+          </Stack.Navigator>
+        </NavigationContainer>
+      </GestureHandlerRootView>
+    </LanguageProvider>
   );
 }

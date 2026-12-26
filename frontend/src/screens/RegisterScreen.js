@@ -39,9 +39,6 @@ export default function RegisterScreen({ navigation }) {
       formData.append("email", email);
       formData.append("password", password); // <--- PASSWORD DIKIRIM KE PYTHON DI SINI
 
-      // ⚠️ Pastikan IP-nya sesuai dengan IP laptop kamu
-      // const BACKEND_URL = "http://192.168.0.101:8000/register";
-
       // 2. Kirim ke Backend Python
       const response = await axios.post(`${BACKEND_URL}/register`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
