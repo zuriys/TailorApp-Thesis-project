@@ -29,9 +29,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../config/supabase";
 import { useLanguage } from "../../context/LanguageContext";
 
-// ============================================================
-// SESUAIKAN NAMA ROUTE DENGAN NAVIGATOR KAMU
-// ============================================================
 const ROUTES = {
   ORDERS: "Orders",
   AI_STYLE: "AIStyle",
