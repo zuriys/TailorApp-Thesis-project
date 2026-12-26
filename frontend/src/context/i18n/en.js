@@ -996,4 +996,14 @@ export default {
       "Request timed out. Make sure FastAPI is running and responsive.",
     unknownCategory: "-",
   },
+  tabs: {
+    home: "Home",
+    tailors: "Tailors",
+    aiStyle: "AI Match",
+    orders: "Orders",
+    profile: "Profile",
+    approval: "Orders",
+    portfolio: "Portfolio",
+    clients: "Clients",
+  },
 };

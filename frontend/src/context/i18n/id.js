@@ -1014,4 +1014,14 @@ export default {
       "Waktu tunggu habis. Pastikan server FastAPI aktif dan tidak sedang sibuk.",
     unknownCategory: "-",
   },
+  tabs: {
+    home: "Beranda",
+    tailors: "Tailor",
+    aiStyle: "AI Match",
+    orders: "Pesanan",
+    profile: "Profil",
+    approval: "Order",
+    portfolio: "Portofolio",
+    clients: "Klien",
+  },
 };

@@ -105,7 +105,7 @@ const getInitials = (name) => {
   return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
 };
 
-export default function CustomerProfileScreen() {
+export default function CustomerProfileScreen({ onLogout }) {
   const { t } = useLanguage();
   const tRef = useRef(t);
   tRef.current = t;
@@ -605,12 +605,12 @@ export default function CustomerProfileScreen() {
           text: t("customerProfile.logoutConfirmBtn"),
           style: "destructive",
           onPress: async () => {
-            await AsyncStorage.removeItem("userSession");
-            Alert.alert(
-              t("customerProfile.logoutDoneTitle"),
-              t("customerProfile.logoutDoneDesc"),
-            );
-            // Tambahkan logika reset navigasi ke Login di App.js
+            try {
+              await AsyncStorage.removeItem("userSession");
+            } catch (err) {
+              console.warn("Gagal menghapus sesi:", err);
+            }
+            onLogout?.();
           },
         },
       ],
