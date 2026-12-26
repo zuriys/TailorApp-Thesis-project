@@ -672,7 +672,7 @@ export default function DashboardScreen({ navigation }) {
                 <View style={styles.buttonRow}>
                   <TouchableOpacity
                     style={[styles.actionBtn, styles.detailBtn]}
-                    onPress={() => handleShowDetail(item, stepName)}
+                    onPress={() => navigateToOrders("active")}
                     disabled={isUpdating}
                     activeOpacity={0.78}
                   >
