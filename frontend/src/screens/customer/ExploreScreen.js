@@ -29,9 +29,6 @@ import { supabase } from "../../config/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useLanguage } from "../../context/LanguageContext";
 
-// ============================================================
-// KONFIGURASI AWAL (sesuaikan bila diperlukan)
-// ============================================================
 const INITIAL_ORDER_STATUS = "pending";
 const INITIAL_ORDER_STEP = 0; // 0 = Menunggu approval tailor (ubah ke 1 jika stepper dimulai dari 1)
 

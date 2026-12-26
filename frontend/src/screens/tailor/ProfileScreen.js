@@ -76,7 +76,7 @@ const getInitials = (name) => {
   return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
 };
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ onLogout }) {
   const { t } = useLanguage();
   const tRef = useRef(t);
   tRef.current = t;
@@ -588,12 +588,12 @@ export default function ProfileScreen() {
           text: t("tailorProfile.logoutConfirmBtn"),
           style: "destructive",
           onPress: async () => {
-            await AsyncStorage.removeItem("userSession");
-            Alert.alert(
-              t("tailorProfile.logoutDoneTitle"),
-              t("tailorProfile.logoutDoneDesc"),
-            );
-            // Tambahkan logika reset navigasi ke Login di App.js
+            try {
+              await AsyncStorage.removeItem("userSession");
+            } catch (err) {
+              console.warn("Gagal menghapus sesi:", err);
+            }
+            onLogout?.();
           },
         },
       ],

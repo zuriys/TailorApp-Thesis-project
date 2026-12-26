@@ -1,36 +1,36 @@
 import "react-native-gesture-handler"; // WAJIB DI BARIS PALING ATAS NOMOR 1
 import React, { useState } from "react";
+import { Text } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createStackNavigator } from "@react-navigation/stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { LanguageProvider } from "./src/context/LanguageContext";
+import { LanguageProvider, useLanguage } from "./src/context/LanguageContext";
 
 // Import Halaman
 import LoginScreen from "./src/screens/LoginScreen";
-import TailorDashboard from "./src/screens/tailor/DashboardScreen";
 import RegisterScreen from "./src/screens/RegisterScreen";
+
+import TailorDashboard from "./src/screens/tailor/DashboardScreen";
 import UploadProductScreen from "./src/screens/tailor/UploadProductScreen";
-import PortfolioScreen from "./src/screens/tailor/PortfolioScreen"; // Kita buat bsk/nanti
-import TailorProfileScreen from "./src/screens/tailor/ProfileScreen"; // Kita buat sekarang
+import PortfolioScreen from "./src/screens/tailor/PortfolioScreen";
+import TailorProfileScreen from "./src/screens/tailor/ProfileScreen";
 import ClientListScreen from "./src/screens/tailor/ClientListScreen";
 import OrderApprovalScreen from "./src/screens/tailor/OrderApprovalScreen";
 
 import AiStyleScreen from "./src/screens/customer/AiStyleScreen";
 import CustomerHome from "./src/screens/customer/HomeScreen";
-import ExploreScreen from "./src/screens/customer/ExploreScreen"; // Buat file ini!
-import OrdersScreen from "./src/screens/customer/OrdersScreen"; // Buat file ini!
+import ExploreScreen from "./src/screens/customer/ExploreScreen";
+import OrdersScreen from "./src/screens/customer/OrdersScreen";
 import CustomerProfileScreen from "./src/screens/customer/ProfileScreen";
-// Buat file ini!
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
-const TailorStack = createStackNavigator(); // <--- STACK KHUSUS TAILOR
+const TailorStack = createStackNavigator();
 
-// --- Navigasi Bawah Customer (Kayla) ---
-
-function CustomerTabs() {
+// --- Navigasi Bawah Customer ---
+function CustomerTabs({ onLogout }) {
   return (
     <Tab.Navigator
       screenOptions={{
@@ -43,12 +43,19 @@ function CustomerTabs() {
           paddingTop: 10,
           backgroundColor: "#FFFFFF",
         },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: "600",
+        },
       }}
     >
       <Tab.Screen
         name="Home"
         component={CustomerHome}
         options={{
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.home" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "grid" : "grid-outline"}
@@ -63,7 +70,9 @@ function CustomerTabs() {
         name="Tailors"
         component={ExploreScreen}
         options={{
-          tabBarLabel: "Tailors",
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.tailors" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "people" : "people-outline"}
@@ -78,8 +87,15 @@ function CustomerTabs() {
         name="AI Style"
         component={AiStyleScreen}
         options={{
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="sparkles" size={24} color={color} />
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.aiStyle" color={color} />
+          ),
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "scan" : "scan-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
@@ -88,6 +104,9 @@ function CustomerTabs() {
         name="Orders"
         component={OrdersScreen}
         options={{
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.orders" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "receipt" : "receipt-outline"}
@@ -100,9 +119,10 @@ function CustomerTabs() {
 
       <Tab.Screen
         name="Profile"
-        component={CustomerProfileScreen} // Arahkan ke file yang benar
         options={{
-          tabBarLabel: "Profile",
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.profile" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "person" : "person-outline"}
@@ -111,22 +131,21 @@ function CustomerTabs() {
             />
           ),
         }}
-      />
+      >
+        {(props) => <CustomerProfileScreen {...props} onLogout={onLogout} />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }
 
-function TailorTabs() {
+// --- Navigasi Bawah Tailor ---
+function TailorTabs({ onLogout }) {
   return (
     <Tab.Navigator
       screenOptions={{
-        // Warna saat menu diklik (Burgundy Mewah)
         tabBarActiveTintColor: "#642D40",
-        // Warna saat menu sedang tidak aktif (Abu-abu)
         tabBarInactiveTintColor: "#9FA5C0",
-        // Hilangkan header bawaan Expo yang kaku
         headerShown: false,
-        // Pengaturan gaya bar bawah
         tabBarStyle: {
           height: 65,
           paddingBottom: 10,
@@ -141,12 +160,13 @@ function TailorTabs() {
         },
       }}
     >
-      {/* 1. Dashboard: Metrik & Antrean Ringkas */}
       <Tab.Screen
         name="Dashboard"
         component={TailorDashboard}
         options={{
-          tabBarLabel: "Dashboard",
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.home" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "grid" : "grid-outline"}
@@ -157,12 +177,13 @@ function TailorTabs() {
         }}
       />
 
-      {/* 2. Orders: Daftar Pesanan Masuk secara Detail */}
       <Tab.Screen
         name="Portfolio"
-        component={PortfolioScreen} // Sementara arahkan ke dashboard jika belum ada file khusus
+        component={PortfolioScreen}
         options={{
-          tabBarLabel: "Portfolio",
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.portfolio" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "list" : "list-outline"}
@@ -177,24 +198,26 @@ function TailorTabs() {
         name="Orders"
         component={OrderApprovalScreen}
         options={{
-          headerShown: false,
-          tabBarLabel: "Orders",
-          tabBarIcon: ({ color, size, focused }) => (
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.approval" color={color} />
+          ),
+          tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "receipt" : "receipt-outline"}
-              size={size}
+              size={22}
               color={color}
             />
           ),
         }}
       />
 
-      {/* 3. Clients: Daftar Pelanggan Terdaftar */}
       <Tab.Screen
         name="Clients"
-        component={ClientListScreen} // Arahkan ke file ClientListScreen.js
+        component={ClientListScreen}
         options={{
-          tabBarLabel: "Clients",
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.clients" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "people" : "people-outline"}
@@ -205,12 +228,12 @@ function TailorTabs() {
         }}
       />
 
-      {/* 4. Profile: Identitas Atelier & Logout */}
       <Tab.Screen
         name="Profile"
-        component={TailorProfileScreen} // Arahkan ke file TailorProfileScreen.js
         options={{
-          tabBarLabel: "Profile",
+          tabBarLabel: ({ color }) => (
+            <TabBarLabel labelKey="tabs.profile" color={color} />
+          ),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "person" : "person-outline"}
@@ -219,16 +242,37 @@ function TailorTabs() {
             />
           ),
         }}
-      />
+      >
+        {(props) => <TailorProfileScreen {...props} onLogout={onLogout} />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }
 
-// --- PEMBUNGKUS HALAMAN TAILOR (SUPAYA BISA BUKA UPLOAD PRODUK) ---
-function TailorNavigator() {
+function TabBarLabel({ labelKey, color }) {
+  const { t } = useLanguage();
+  return (
+    <Text
+      style={{
+        fontSize: 10,
+        fontWeight: "600",
+        color,
+        textAlign: "center",
+      }}
+      numberOfLines={1}
+    >
+      {t(labelKey)}
+    </Text>
+  );
+}
+
+// --- Stack Pembungkus Tailor (agar bisa buka UploadProductScreen dkk.) ---
+function TailorNavigator({ onLogout }) {
   return (
     <TailorStack.Navigator screenOptions={{ headerShown: false }}>
-      <TailorStack.Screen name="TailorTabs" component={TailorTabs} />
+      <TailorStack.Screen name="TailorTabs">
+        {(props) => <TailorTabs {...props} onLogout={onLogout} />}
+      </TailorStack.Screen>
       <TailorStack.Screen
         name="UploadProductScreen"
         component={UploadProductScreen}
@@ -237,7 +281,7 @@ function TailorNavigator() {
         name="ClientListScreen"
         component={ClientListScreen}
       />
-      <Stack.Screen
+      <TailorStack.Screen
         name="OrderApproval"
         component={OrderApprovalScreen}
         options={{ headerShown: false }}
@@ -248,6 +292,10 @@ function TailorNavigator() {
 
 export default function App() {
   const [userSession, setUserSession] = useState(null);
+
+  const handleLogout = () => {
+    setUserSession(null);
+  };
 
   return (
     <LanguageProvider>
@@ -267,10 +315,15 @@ export default function App() {
                 <Stack.Screen name="Register" component={RegisterScreen} />
               </>
             ) : userSession.role === "tailor" ? (
-              // Menggunakan TailorNavigator, bukan TailorTabs langsung
-              <Stack.Screen name="TailorMain" component={TailorNavigator} />
+              <Stack.Screen name="TailorMain">
+                {(props) => (
+                  <TailorNavigator {...props} onLogout={handleLogout} />
+                )}
+              </Stack.Screen>
             ) : (
-              <Stack.Screen name="CustomerMain" component={CustomerTabs} />
+              <Stack.Screen name="CustomerMain">
+                {(props) => <CustomerTabs {...props} onLogout={handleLogout} />}
+              </Stack.Screen>
             )}
           </Stack.Navigator>
         </NavigationContainer>

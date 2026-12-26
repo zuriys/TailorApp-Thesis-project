@@ -11,16 +11,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Switch,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage"; // <--- Wajib ada ini
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../config/supabase";
 
 export default function LoginScreen({ navigation, onLoginSuccess }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberDevice, setRememberDevice] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
@@ -40,11 +39,7 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
     } else if (!data) {
       Alert.alert("Gagal", "Email tidak terdaftar.");
     } else {
-      // --- INI KUNCI UTAMANYA ---
-      // Simpan data user (nama, email, role) ke memori HP sebelum masuk dashboard
       await AsyncStorage.setItem("userSession", JSON.stringify(data));
-
-      // Kirim data ke App.js untuk memindahkan halaman
       onLoginSuccess(data);
     }
   };
@@ -77,7 +72,7 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
               <Text style={styles.atelierTag}>HAUTE COUTURE ATELIER</Text>
               <Text style={styles.welcomeBack}>Welcome Back</Text>
               <Text style={styles.atelierSub}>
-                Access your bespoke commissions & AI style.
+                Access your bespoke commissions &amp; AI style.
               </Text>
             </View>
 
@@ -120,26 +115,27 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
                   style={styles.textInput}
                   placeholder="••••••••••••"
                   placeholderTextColor="#C4C9D4"
-                  secureTextEntry
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
                   value={password}
                   onChangeText={setPassword}
                 />
-                <Ionicons name="eye-outline" size={18} color="#9FA5C0" />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={styles.eyeButton}
+                >
+                  <Ionicons
+                    name={showPassword ? "eye-off-outline" : "eye-outline"}
+                    size={18}
+                    color="#9FA5C0"
+                  />
+                </TouchableOpacity>
               </View>
             </View>
 
-            {/* Remember Device & Forgot Password */}
+            {/* Forgot Password */}
             <View style={styles.optionsRow}>
-              <View style={styles.rememberContainer}>
-                <Switch
-                  trackColor={{ false: "#E5E9F2", true: "#F4E8EC" }}
-                  thumbColor={rememberDevice ? "#642D40" : "#f4f3f4"}
-                  onValueChange={() => setRememberDevice(!rememberDevice)}
-                  value={rememberDevice}
-                  style={{ transform: [{ scaleX: 0.7 }, { scaleY: 0.7 }] }}
-                />
-                <Text style={styles.rememberText}>Remember device</Text>
-              </View>
               <TouchableOpacity
                 onPress={() => Alert.alert("Info", "Fitur Lupa Password")}
               >
@@ -156,7 +152,7 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.signInText}>Sign In </Text>
+                <Text style={styles.signInText}>Sign In</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -164,7 +160,7 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
           {/* Footer */}
           <View style={styles.footerContainer}>
             <Text style={styles.footerText}>
-              Don't have an atelier account?{" "}
+              Don&apos;t have an atelier account?{" "}
             </Text>
             <TouchableOpacity onPress={() => navigation.navigate("Register")}>
               <Text style={styles.createAccountText}>Create Account</Text>
@@ -198,14 +194,6 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#2E3E5C",
     marginTop: 5,
-  },
-  profileIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#F4E8EC",
-    justifyContent: "center",
-    alignItems: "center",
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -263,14 +251,13 @@ const styles = StyleSheet.create({
   },
   inputIcon: { marginRight: 10 },
   textInput: { flex: 1, fontSize: 14, color: "#2E3E5C" },
+  eyeButton: { paddingLeft: 8, paddingVertical: 4 },
   optionsRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     alignItems: "center",
     marginVertical: 10,
   },
-  rememberContainer: { flexDirection: "row", alignItems: "center" },
-  rememberText: { fontSize: 12, color: "#7D8597" },
   forgotText: { fontSize: 12, color: "#642D40", fontWeight: "600" },
   signInButton: {
     backgroundColor: "#642D40",
