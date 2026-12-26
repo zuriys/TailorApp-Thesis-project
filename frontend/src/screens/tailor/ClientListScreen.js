@@ -26,61 +26,89 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../../config/supabase";
 import { Ionicons } from "@expo/vector-icons";
+import { useLanguage } from "../../context/LanguageContext";
 
-// ============================================================
-// SESUAIKAN 2 BARIS INI DENGAN TABEL `public.products`
-// ============================================================
 const PRODUCT_TAILOR_FK = "id_user"; // nama kolom pemilik tailor di tabel products
 const TAILOR_FK_POINTS_TO = "user_id"; // "user_id" (profiles.id) atau "tailor_profile" (tailor_profiles.id)
 
-// ============================================================
-// KOLOM TERKONFIRMASI DARI SUPABASE
-// ============================================================
 const ORDER_COLUMNS =
   "id, customer_id, product_id, status, order_date, current_step, note";
 const PROFILE_COLUMNS = "id, name, email, phone_number, avatar_url";
-const MEASUREMENT_FIELDS = [
-  { key: "chest_size", label: "Lingkar Dada" },
-  { key: "waist_size", label: "Lingkar Pinggang" },
-  { key: "hip_size", label: "Lingkar Pinggul" },
-  { key: "shoulder_width", label: "Lebar Bahu" },
-  { key: "arm_length", label: "Panjang Lengan" },
-  { key: "body_length", label: "Panjang Badan" },
+const MEASUREMENT_KEYS = [
+  "chest_size",
+  "waist_size",
+  "hip_size",
+  "shoulder_width",
+  "arm_length",
+  "body_length",
 ];
 const MEASUREMENT_COLUMNS = [
   "id",
   "user_id",
-  ...MEASUREMENT_FIELDS.map((f) => f.key),
+  ...MEASUREMENT_KEYS,
   "notes",
 ].join(", ");
 
-const MONTHS_ID = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "Mei",
-  "Jun",
-  "Jul",
-  "Agu",
-  "Sep",
-  "Okt",
-  "Nov",
-  "Des",
-];
+const MONTHS = {
+  id: [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+  ],
+  en: [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ],
+};
 
 const ANDROID_TOP_PADDING =
   Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0;
 
-const formatShortDate = (isoString) => {
+const formatShortDate = (isoString, language = "id") => {
   if (!isoString) return "-";
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return "-";
-  return `${date.getDate()} ${MONTHS_ID[date.getMonth()]} ${date.getFullYear()}`;
+  const months = MONTHS[language] || MONTHS.id;
+  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-const formatStatusLabel = (status) => {
+const getStatusLabel = (status, t) => {
   if (!status) return "";
+  const s = String(status).toLowerCase();
+  if (s === "pending") return t("status.pending");
+  if (s === "waiting_customer") return t("status.waiting_customer");
+  if (["approved", "accepted", "diterima"].includes(s)) {
+    return t("status.approved");
+  }
+  if (["in_progress", "processing", "diproses"].includes(s)) {
+    return t("status.in_progress");
+  }
+  if (["completed", "done", "selesai"].includes(s)) {
+    return t("status.completed");
+  }
+  if (s === "cancelled" || s === "canceled") return t("status.cancelled");
+  if (["rejected", "declined", "ditolak"].includes(s)) {
+    return t("status.rejected");
+  }
   return String(status)
     .replace(/_/g, " ")
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
@@ -88,20 +116,24 @@ const formatStatusLabel = (status) => {
 
 const getInitials = (name) => {
   if (!name || name === "-") return "C";
-  const parts = name.trim().split(/\s+/);
+  const parts = String(name).trim().split(/\s+/);
   if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
   return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
 };
 
 const countFilledMeasurements = (measurement) => {
   if (!measurement) return 0;
-  return MEASUREMENT_FIELDS.filter((f) => {
-    const val = measurement[f.key];
+  return MEASUREMENT_KEYS.filter((key) => {
+    const val = measurement[key];
     return val !== null && val !== undefined && String(val).trim() !== "";
   }).length;
 };
 
-export default function ClientsScreen() {
+export default function ClientsScreen({ navigation }) {
+  const { language, t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const [userData, setUserData] = useState(null);
   const [clients, setClients] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -115,7 +147,9 @@ export default function ClientsScreen() {
   const [selectedClient, setSelectedClient] = useState(null);
   const [loadingDetailMeasurement, setLoadingDetailMeasurement] =
     useState(false);
+
   const activeClientIdRef = useRef(null);
+  const skipInitialFocusRef = useRef(true);
 
   const loadClients = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -263,7 +297,7 @@ export default function ClientsScreen() {
 
         return {
           id: customerId,
-          name: profile?.name || "Pelanggan",
+          name: profile?.name || "",
           email: profile?.email || "-",
           phone_number: profile?.phone_number || "",
           avatar_url: profile?.avatar_url || null,
@@ -281,19 +315,23 @@ export default function ClientsScreen() {
         if (b.lastOrderTime !== a.lastOrderTime) {
           return b.lastOrderTime - a.lastOrderTime;
         }
-        return a.name.localeCompare(b.name);
+        return (a.name || "").localeCompare(b.name || "");
       });
 
       setClients(combined);
+      setSelectedClient((prev) => {
+        if (!prev) return null;
+        return combined.find((item) => item.id === prev.id) || prev;
+      });
     } catch (err) {
-      const msg = err?.message || "Gagal memuat daftar klien.";
+      const msg = err?.message || tRef.current("clients.loadErrorDesc");
       const isColumnError =
         msg.toLowerCase().includes("does not exist") ||
         msg.toLowerCase().includes("could not find");
       Alert.alert(
-        "Gagal Memuat Klien",
+        tRef.current("clients.loadErrorTitle"),
         isColumnError
-          ? `${msg}\n\nCek nilai PRODUCT_TAILOR_FK atau kolom tabel terkait di bagian atas ClientsScreen.js.`
+          ? tRef.current("clients.loadErrorColumnHint", { msg })
           : msg,
       );
     } finally {
@@ -303,17 +341,30 @@ export default function ClientsScreen() {
   }, []);
 
   useEffect(() => {
-    loadClients();
+    loadClients(false);
   }, [loadClients]);
+
+  // Auto-refresh saat kembali dari tab Order / layar lain
+  useEffect(() => {
+    if (!navigation?.addListener) return undefined;
+    const unsubscribe = navigation.addListener("focus", () => {
+      if (skipInitialFocusRef.current) {
+        skipInitialFocusRef.current = false;
+        return;
+      }
+      loadClients(true);
+    });
+    return unsubscribe;
+  }, [navigation, loadClients]);
 
   const filteredClients = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return clients;
     return clients.filter(
       (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q) ||
-        c.phone_number.toLowerCase().includes(q),
+        (c.name || "").toLowerCase().includes(q) ||
+        (c.email || "").toLowerCase().includes(q) ||
+        (c.phone_number || "").toLowerCase().includes(q),
     );
   }, [clients, searchQuery]);
 
@@ -370,23 +421,29 @@ export default function ClientsScreen() {
   };
 
   const handleCallClient = async (phoneNumber) => {
-    const cleaned = (phoneNumber || "").replace(/[^0-9+]/g, "");
+    const cleaned = String(phoneNumber || "").replace(/[^0-9+]/g, "");
     if (!cleaned) return;
     try {
       await Linking.openURL(`tel:${cleaned}`);
     } catch (_) {
       Alert.alert(
-        "Tidak Dapat Membuka Telepon",
-        `Nomor telepon klien: ${phoneNumber}`,
+        t("clients.cannotCallTitle"),
+        t("clients.cannotCallDesc", { phone: phoneNumber }),
       );
     }
   };
 
+  const formatOrderCount = (count) =>
+    count === 1
+      ? t("clients.orderCountOne")
+      : t("clients.orderCountOther", { count });
+
   const renderClientCard = ({ item }) => {
     const filledCount = countFilledMeasurements(item.measurement);
-    const totalCount = MEASUREMENT_FIELDS.length;
+    const totalCount = MEASUREMENT_KEYS.length;
     const isComplete = filledCount === totalCount;
     const hasAnyMeasurement = filledCount > 0;
+    const displayName = item.name || t("clients.defaultClient");
 
     return (
       <View style={styles.card}>
@@ -396,14 +453,14 @@ export default function ClientsScreen() {
           ) : (
             <View style={styles.avatarFallback}>
               <Text style={styles.avatarInitials}>
-                {getInitials(item.name)}
+                {getInitials(displayName)}
               </Text>
             </View>
           )}
 
           <View style={styles.clientInfo}>
             <Text style={styles.clientName} numberOfLines={1}>
-              {item.name}
+              {displayName}
             </Text>
             <Text style={styles.clientSubtext} numberOfLines={1}>
               {item.phone_number || item.email}
@@ -413,7 +470,7 @@ export default function ClientsScreen() {
               <View style={styles.orderBadge}>
                 <Ionicons name="bag-handle-outline" size={12} color="#642D40" />
                 <Text style={styles.orderBadgeText}>
-                  {item.orderCount} pesanan
+                  {formatOrderCount(item.orderCount)}
                 </Text>
               </View>
 
@@ -438,10 +495,13 @@ export default function ClientsScreen() {
                   ]}
                 >
                   {isComplete
-                    ? "Ukuran lengkap"
+                    ? t("clients.measComplete")
                     : hasAnyMeasurement
-                      ? `${filledCount}/${totalCount} ukuran`
-                      : "Belum ada ukuran"}
+                      ? t("clients.measPartial", {
+                          filled: filledCount,
+                          total: totalCount,
+                        })
+                      : t("clients.measEmpty")}
                 </Text>
               </View>
             </View>
@@ -451,16 +511,18 @@ export default function ClientsScreen() {
         {(item.lastOrderDate || item.lastOrderStatus) && (
           <View style={styles.metaRow}>
             <View style={styles.metaLeft}>
-              <Ionicons name="calendar-outline" size={14} color="#6B7280" />
-              <Text style={styles.metaText}>
-                Order terakhir: {formatShortDate(item.lastOrderDate)}
+              <Ionicons name="calendar-outline" size={14} color="#7A6F73" />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {t("clients.lastOrderPrefix", {
+                  date: formatShortDate(item.lastOrderDate, language),
+                })}
               </Text>
             </View>
 
             {item.lastOrderStatus ? (
               <View style={styles.statusPill}>
                 <Text style={styles.statusPillText}>
-                  {formatStatusLabel(item.lastOrderStatus)}
+                  {getStatusLabel(item.lastOrderStatus, t)}
                 </Text>
               </View>
             ) : null}
@@ -470,7 +532,7 @@ export default function ClientsScreen() {
         <TouchableOpacity
           style={styles.detailButton}
           onPress={() => handleOpenClientDetail(item)}
-          activeOpacity={0.8}
+          activeOpacity={0.82}
         >
           <Ionicons
             name="resize-outline"
@@ -478,7 +540,9 @@ export default function ClientsScreen() {
             color="#FFF"
             style={styles.detailButtonIcon}
           />
-          <Text style={styles.detailButtonText}>Lihat Detail & Ukuran</Text>
+          <Text style={styles.detailButtonText}>
+            {t("clients.viewDetailBtn")}
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -487,12 +551,13 @@ export default function ClientsScreen() {
   const renderEmptyState = () => {
     if (missingTailorProfile) {
       return (
-        <View style={styles.emptyState}>
-          <Ionicons name="storefront-outline" size={58} color="#642D40" />
-          <Text style={styles.emptyTitle}>Profil Usaha Belum Lengkap</Text>
+        <View style={styles.emptyCard}>
+          <Ionicons name="storefront-outline" size={50} color="#642D40" />
+          <Text style={styles.emptyTitle}>
+            {t("clients.emptyNoProfileTitle")}
+          </Text>
           <Text style={styles.emptySubtitle}>
-            Lengkapi Atelier Details di menu Profil terlebih dahulu agar daftar
-            klien dapat dimuat.
+            {t("clients.emptyNoProfileSub")}
           </Text>
         </View>
       );
@@ -500,24 +565,21 @@ export default function ClientsScreen() {
 
     if (searchQuery.trim() !== "") {
       return (
-        <View style={styles.emptyState}>
-          <Ionicons name="search-outline" size={54} color="#9CA3AF" />
-          <Text style={styles.emptyTitle}>Klien Tidak Ditemukan</Text>
+        <View style={styles.emptyCard}>
+          <Ionicons name="search-outline" size={48} color="#9CA3AF" />
+          <Text style={styles.emptyTitle}>{t("clients.emptySearchTitle")}</Text>
           <Text style={styles.emptySubtitle}>
-            Tidak ada klien yang cocok dengan kata kunci &quot;{searchQuery}
-            &quot;.
+            {t("clients.emptySearchSub", { query: searchQuery })}
           </Text>
         </View>
       );
     }
 
     return (
-      <View style={styles.emptyState}>
-        <Ionicons name="people-outline" size={58} color="#642D40" />
-        <Text style={styles.emptyTitle}>Belum Ada Klien</Text>
-        <Text style={styles.emptySubtitle}>
-          Klien yang pernah memesan produk kamu akan muncul otomatis di sini.
-        </Text>
+      <View style={styles.emptyCard}>
+        <Ionicons name="people-outline" size={50} color="#642D40" />
+        <Text style={styles.emptyTitle}>{t("clients.emptyTitle")}</Text>
+        <Text style={styles.emptySubtitle}>{t("clients.emptySub")}</Text>
       </View>
     );
   };
@@ -528,7 +590,7 @@ export default function ClientsScreen() {
         <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#642D40" />
-          <Text style={styles.loadingText}>Memuat daftar klien...</Text>
+          <Text style={styles.loadingText}>{t("clients.loadingText")}</Text>
         </View>
       </SafeAreaView>
     );
@@ -540,16 +602,18 @@ export default function ClientsScreen() {
         <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
         <View style={styles.centered}>
           <Ionicons name="person-circle-outline" size={64} color="#642D40" />
-          <Text style={styles.emptyTitle}>Sesi tidak ditemukan</Text>
+          <Text style={styles.emptyTitle}>{t("common.sessionMissing")}</Text>
           <Text style={styles.emptySubtitle}>
-            Silakan login kembali untuk melihat daftar klien kamu.
+            {t("clients.sessionMissingDesc")}
           </Text>
           <TouchableOpacity
             style={styles.retryButton}
-            onPress={() => loadClients()}
+            onPress={() => loadClients(false)}
             activeOpacity={0.8}
           >
-            <Text style={styles.detailButtonText}>Muat Ulang</Text>
+            <Text style={styles.detailButtonText}>
+              {t("clients.reloadBtn")}
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -559,31 +623,35 @@ export default function ClientsScreen() {
   const selectedFilledCount = countFilledMeasurements(
     selectedClient?.measurement,
   );
-  const selectedTotalCount = MEASUREMENT_FIELDS.length;
+  const selectedTotalCount = MEASUREMENT_KEYS.length;
+  const selectedDisplayName =
+    selectedClient?.name || t("clients.defaultClient");
+  const subtitleText =
+    clients.length === 1
+      ? t("clients.subtitleCountOne")
+      : clients.length > 1
+        ? t("clients.subtitleCountOther", { count: clients.length })
+        : t("clients.subtitleEmpty");
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
 
       <View style={styles.header}>
-        <Text style={styles.title}>Clients</Text>
-        <Text style={styles.subtitle}>
-          {clients.length > 0
-            ? `${clients.length} klien pernah memesan di atelier kamu`
-            : "Daftar pelanggan dan data ukuran tubuh"}
-        </Text>
+        <Text style={styles.title}>{t("clients.title")}</Text>
+        <Text style={styles.subtitle}>{subtitleText}</Text>
 
         {clients.length > 0 && (
           <View style={styles.searchWrap}>
             <Ionicons
               name="search-outline"
               size={18}
-              color="#6B7280"
+              color="#7A6F73"
               style={styles.searchIcon}
             />
             <TextInput
               style={styles.searchInput}
-              placeholder="Cari nama, email, atau no. telepon..."
+              placeholder={t("clients.searchPlaceholder")}
               placeholderTextColor="#9CA3AF"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -640,12 +708,12 @@ export default function ClientsScreen() {
             <View style={styles.modalHandle} />
 
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Detail Klien</Text>
+              <Text style={styles.modalTitle}>{t("clients.modalTitle")}</Text>
               <TouchableOpacity
                 onPress={handleCloseDetailModal}
                 style={styles.modalCloseBtn}
               >
-                <Ionicons name="close" size={24} color="#6B7280" />
+                <Ionicons name="close" size={24} color="#7A6F73" />
               </TouchableOpacity>
             </View>
 
@@ -664,19 +732,24 @@ export default function ClientsScreen() {
                   ) : (
                     <View style={styles.modalAvatarFallback}>
                       <Text style={styles.modalAvatarInitials}>
-                        {getInitials(selectedClient.name)}
+                        {getInitials(selectedDisplayName)}
                       </Text>
                     </View>
                   )}
 
                   <View style={styles.modalProfileText}>
                     <Text style={styles.modalClientName}>
-                      {selectedClient.name}
+                      {selectedDisplayName}
                     </Text>
                     <Text style={styles.modalOrderSummary}>
-                      {selectedClient.orderCount} pesanan
+                      {formatOrderCount(selectedClient.orderCount)}
                       {selectedClient.lastOrderDate
-                        ? ` • Terakhir ${formatShortDate(selectedClient.lastOrderDate)}`
+                        ? t("clients.modalLastOrderSuffix", {
+                            date: formatShortDate(
+                              selectedClient.lastOrderDate,
+                              language,
+                            ),
+                          })
                         : ""}
                     </Text>
                   </View>
@@ -686,7 +759,9 @@ export default function ClientsScreen() {
                 <View style={styles.contactCard}>
                   <View style={styles.contactRow}>
                     <Ionicons name="mail-outline" size={16} color="#642D40" />
-                    <Text style={styles.contactLabel}>Email</Text>
+                    <Text style={styles.contactLabel}>
+                      {t("clients.emailLabel")}
+                    </Text>
                     <Text style={styles.contactValue} numberOfLines={1}>
                       {selectedClient.email}
                     </Text>
@@ -694,7 +769,9 @@ export default function ClientsScreen() {
 
                   <View style={[styles.contactRow, styles.noMarginBottom]}>
                     <Ionicons name="call-outline" size={16} color="#642D40" />
-                    <Text style={styles.contactLabel}>Telepon</Text>
+                    <Text style={styles.contactLabel}>
+                      {t("clients.phoneLabel")}
+                    </Text>
                     <Text
                       style={[
                         styles.contactValue,
@@ -702,7 +779,7 @@ export default function ClientsScreen() {
                       ]}
                       numberOfLines={1}
                     >
-                      {selectedClient.phone_number || "Belum diisi"}
+                      {selectedClient.phone_number || t("clients.notFilled")}
                     </Text>
                   </View>
 
@@ -712,7 +789,7 @@ export default function ClientsScreen() {
                       onPress={() =>
                         handleCallClient(selectedClient.phone_number)
                       }
-                      activeOpacity={0.7}
+                      activeOpacity={0.75}
                     >
                       <Ionicons
                         name="call"
@@ -720,7 +797,9 @@ export default function ClientsScreen() {
                         color="#642D40"
                         style={styles.callIcon}
                       />
-                      <Text style={styles.callButtonText}>Hubungi Klien</Text>
+                      <Text style={styles.callButtonText}>
+                        {t("clients.callClientBtn")}
+                      </Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -732,27 +811,36 @@ export default function ClientsScreen() {
                   <View style={styles.latestOrderBox}>
                     <View style={styles.latestOrderHeader}>
                       <Text style={styles.latestOrderTitle}>
-                        Order Terakhir
+                        {t("clients.latestOrderTitle")}
                       </Text>
                       {selectedClient.lastOrderStatus ? (
                         <View style={styles.statusPill}>
                           <Text style={styles.statusPillText}>
-                            {formatStatusLabel(selectedClient.lastOrderStatus)}
+                            {getStatusLabel(selectedClient.lastOrderStatus, t)}
                           </Text>
                         </View>
                       ) : null}
                     </View>
 
                     <Text style={styles.latestOrderMeta}>
-                      Tanggal: {formatShortDate(selectedClient.lastOrderDate)}
+                      {t("clients.latestOrderDate", {
+                        date: formatShortDate(
+                          selectedClient.lastOrderDate,
+                          language,
+                        ),
+                      })}
                       {selectedClient.lastOrderStep !== null
-                        ? `  •  Tahap ${selectedClient.lastOrderStep}`
+                        ? t("clients.latestOrderStepSuffix", {
+                            step: selectedClient.lastOrderStep,
+                          })
                         : ""}
                     </Text>
 
                     {selectedClient.lastOrderNote ? (
                       <Text style={styles.latestOrderNote}>
-                        Catatan order: {selectedClient.lastOrderNote}
+                        {t("clients.latestOrderNote", {
+                          note: selectedClient.lastOrderNote,
+                        })}
                       </Text>
                     ) : null}
                   </View>
@@ -761,11 +849,16 @@ export default function ClientsScreen() {
                 {/* Data Ukuran Tubuh */}
                 <View style={styles.measurementSectionHeader}>
                   <View>
-                    <Text style={styles.sectionTitle}>Data Ukuran Tubuh</Text>
+                    <Text style={styles.sectionTitle}>
+                      {t("clients.measSectionTitle")}
+                    </Text>
                     <Text style={styles.sectionCaption}>
                       {selectedClient.measurement
-                        ? `${selectedFilledCount} dari ${selectedTotalCount} ukuran terisi (cm)`
-                        : "Klien belum menyimpan data ukuran"}
+                        ? t("clients.measFilledCaption", {
+                            filled: selectedFilledCount,
+                            total: selectedTotalCount,
+                          })
+                        : t("clients.measEmptyCaption")}
                     </Text>
                   </View>
 
@@ -777,19 +870,19 @@ export default function ClientsScreen() {
                 {selectedClient.measurement ? (
                   <View>
                     <View style={styles.measurementGrid}>
-                      {MEASUREMENT_FIELDS.map((field) => {
-                        const rawVal = selectedClient.measurement[field.key];
+                      {MEASUREMENT_KEYS.map((key) => {
+                        const rawVal = selectedClient.measurement[key];
                         const hasValue =
                           rawVal !== null &&
                           rawVal !== undefined &&
                           String(rawVal).trim() !== "";
                         return (
-                          <View key={field.key} style={styles.measurementTile}>
+                          <View key={key} style={styles.measurementTile}>
                             <Text
                               style={styles.measurementLabel}
                               numberOfLines={1}
                             >
-                              {field.label}
+                              {t(`clients.measLabels.${key}`)}
                             </Text>
                             <Text
                               style={
@@ -798,7 +891,9 @@ export default function ClientsScreen() {
                                   : styles.emptyItalic
                               }
                             >
-                              {hasValue ? `${rawVal} cm` : "Belum diisi"}
+                              {hasValue
+                                ? `${rawVal} cm`
+                                : t("clients.notFilled")}
                             </Text>
                           </View>
                         );
@@ -814,7 +909,7 @@ export default function ClientsScreen() {
                           style={styles.notesIcon}
                         />
                         <Text style={styles.measurementLabel}>
-                          Catatan Ukuran
+                          {t("clients.measNotesLabel")}
                         </Text>
                       </View>
                       <Text
@@ -825,7 +920,7 @@ export default function ClientsScreen() {
                         }
                       >
                         {selectedClient.measurement.notes ||
-                          "Belum ada catatan"}
+                          t("clients.noNotes")}
                       </Text>
                     </View>
                   </View>
@@ -837,11 +932,10 @@ export default function ClientsScreen() {
                       color="#9CA3AF"
                     />
                     <Text style={styles.noMeasurementTitle}>
-                      Data Ukuran Belum Tersedia
+                      {t("clients.noMeasBoxTitle")}
                     </Text>
                     <Text style={styles.noMeasurementSubtitle}>
-                      Klien ini belum melengkapi ukuran tubuh di halaman profil
-                      mereka.
+                      {t("clients.noMeasBoxSub")}
                     </Text>
                   </View>
                 )}
@@ -849,9 +943,11 @@ export default function ClientsScreen() {
                 <TouchableOpacity
                   style={styles.modalDoneButton}
                   onPress={handleCloseDetailModal}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
                 >
-                  <Text style={styles.detailButtonText}>Tutup</Text>
+                  <Text style={styles.detailButtonText}>
+                    {t("clients.closeBtn")}
+                  </Text>
                 </TouchableOpacity>
               </ScrollView>
             )}
@@ -880,27 +976,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   header: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
+    paddingHorizontal: 20,
+    paddingTop: 16,
     paddingBottom: 10,
   },
   title: {
     fontSize: 24,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#642D40",
+    letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginTop: 3,
   },
   searchWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#E5E9F2",
-    borderRadius: 12,
+    borderColor: "#E8DFE2",
+    borderRadius: 14,
     marginTop: 12,
     paddingHorizontal: 12,
   },
@@ -918,25 +1015,25 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   listContent: {
-    paddingHorizontal: 18,
-    paddingTop: 6,
-    paddingBottom: 100,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 112,
   },
   listEmptyGrow: {
     flexGrow: 1,
     justifyContent: "center",
   },
   card: {
-    backgroundColor: "#FFF",
-    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#E5E9F2",
-    padding: 16,
+    borderColor: "#E8DFE2",
+    padding: 15,
     marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
+    shadowColor: "#642D40",
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
-    shadowRadius: 4,
+    shadowRadius: 6,
     elevation: 2,
   },
   cardTopRow: {
@@ -954,15 +1051,15 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: "#F3EBEF",
+    backgroundColor: "#F4ECEF",
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E5E9F2",
+    borderColor: "#E8DFE2",
   },
   avatarInitials: {
     fontSize: 19,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#642D40",
   },
   clientInfo: {
@@ -970,14 +1067,14 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   clientName: {
-    fontSize: 16,
-    fontWeight: "bold",
+    fontSize: 15.5,
+    fontWeight: "700",
     color: "#1F2937",
     marginBottom: 2,
   },
   clientSubtext: {
-    fontSize: 13,
-    color: "#6B7280",
+    fontSize: 12.5,
+    color: "#7A6F73",
     marginBottom: 7,
   },
   badgeRow: {
@@ -988,7 +1085,7 @@ const styles = StyleSheet.create({
   orderBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F3EBEF",
+    backgroundColor: "#F4ECEF",
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 12,
@@ -1036,7 +1133,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: "#F3ECEF",
   },
   metaLeft: {
     flexDirection: "row",
@@ -1046,11 +1143,11 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginLeft: 6,
   },
   statusPill: {
-    backgroundColor: "#F3EBEF",
+    backgroundColor: "#F4ECEF",
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 10,
@@ -1073,35 +1170,39 @@ const styles = StyleSheet.create({
     marginRight: 7,
   },
   detailButtonText: {
-    color: "#FFF",
-    fontWeight: "bold",
-    fontSize: 14,
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontSize: 13.5,
   },
   retryButton: {
     backgroundColor: "#642D40",
     borderRadius: 12,
-    paddingVertical: 13,
+    paddingVertical: 12,
     paddingHorizontal: 26,
     marginTop: 16,
   },
-  emptyState: {
+  emptyCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
     alignItems: "center",
     paddingHorizontal: 28,
-    paddingVertical: 40,
+    paddingVertical: 34,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontWeight: "bold",
+    fontSize: 16.5,
+    fontWeight: "700",
     color: "#642D40",
     marginTop: 12,
     textAlign: "center",
   },
   emptySubtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginTop: 6,
     textAlign: "center",
-    lineHeight: 20,
+    lineHeight: 19,
   },
   modalBackdrop: {
     flex: 1,
@@ -1112,9 +1213,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalCard: {
-    backgroundColor: "#FFF",
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: "88%",
     paddingHorizontal: 20,
     paddingTop: 10,
@@ -1136,7 +1237,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#642D40",
   },
   modalCloseBtn: {
@@ -1161,15 +1262,15 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 29,
-    backgroundColor: "#F3EBEF",
+    backgroundColor: "#F4ECEF",
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E5E9F2",
+    borderColor: "#E8DFE2",
   },
   modalAvatarInitials: {
     fontSize: 21,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#642D40",
   },
   modalProfileText: {
@@ -1178,20 +1279,20 @@ const styles = StyleSheet.create({
   },
   modalClientName: {
     fontSize: 17,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#1F2937",
   },
   modalOrderSummary: {
     fontSize: 13,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginTop: 3,
   },
   contactCard: {
     backgroundColor: "#F9F6F6",
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E5E9F2",
-    padding: 12,
+    borderColor: "#E8DFE2",
+    padding: 13,
     marginBottom: 14,
   },
   contactRow: {
@@ -1204,9 +1305,9 @@ const styles = StyleSheet.create({
   },
   contactLabel: {
     fontSize: 13,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginLeft: 8,
-    width: 62,
+    width: 68,
   },
   contactValue: {
     flex: 1,
@@ -1219,9 +1320,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F3EBEF",
-    borderRadius: 10,
-    paddingVertical: 9,
+    backgroundColor: "#F4ECEF",
+    borderRadius: 11,
+    paddingVertical: 10,
     marginTop: 12,
   },
   callIcon: {
@@ -1234,10 +1335,10 @@ const styles = StyleSheet.create({
   },
   latestOrderBox: {
     backgroundColor: "#F9F6F6",
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E5E9F2",
-    padding: 12,
+    borderColor: "#E8DFE2",
+    padding: 13,
     marginBottom: 16,
   },
   latestOrderHeader: {
@@ -1248,12 +1349,12 @@ const styles = StyleSheet.create({
   },
   latestOrderTitle: {
     fontSize: 13,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#642D40",
   },
   latestOrderMeta: {
     fontSize: 12,
-    color: "#4B5563",
+    color: "#5C5256",
   },
   latestOrderNote: {
     fontSize: 12,
@@ -1269,12 +1370,12 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#642D40",
   },
   sectionCaption: {
     fontSize: 12,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginTop: 2,
   },
   measurementGrid: {
@@ -1286,19 +1387,19 @@ const styles = StyleSheet.create({
     width: "48%",
     backgroundColor: "#F9F6F6",
     borderWidth: 1,
-    borderColor: "#E5E9F2",
+    borderColor: "#E8DFE2",
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
   },
   measurementLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginBottom: 4,
   },
   measurementValue: {
     fontSize: 15,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#1F2937",
   },
   emptyItalic: {
@@ -1310,7 +1411,7 @@ const styles = StyleSheet.create({
   notesBox: {
     backgroundColor: "#F9F6F6",
     borderWidth: 1,
-    borderColor: "#E5E9F2",
+    borderColor: "#E8DFE2",
     borderRadius: 12,
     padding: 12,
     marginTop: 2,
@@ -1331,20 +1432,20 @@ const styles = StyleSheet.create({
   noMeasurementBox: {
     backgroundColor: "#F9F6F6",
     borderWidth: 1,
-    borderColor: "#E5E9F2",
+    borderColor: "#E8DFE2",
     borderRadius: 12,
     padding: 20,
     alignItems: "center",
   },
   noMeasurementTitle: {
     fontSize: 14,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#374151",
     marginTop: 8,
   },
   noMeasurementSubtitle: {
     fontSize: 12,
-    color: "#6B7280",
+    color: "#7A6F73",
     marginTop: 4,
     textAlign: "center",
     lineHeight: 18,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -20,18 +20,19 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../../config/supabase";
 import { Ionicons } from "@expo/vector-icons";
+import { useLanguage } from "../../context/LanguageContext";
 
 // Sesuai struktur tabel public.measurements di Supabase
 const USER_FK_COLUMN = "user_id";
 const NOTES_COLUMN = "notes";
 
 const MEASUREMENT_FIELDS = [
-  { key: "chest_size", label: "Lingkar Dada", placeholder: "90" },
-  { key: "waist_size", label: "Lingkar Pinggang", placeholder: "72" },
-  { key: "hip_size", label: "Lingkar Pinggul", placeholder: "96" },
-  { key: "shoulder_width", label: "Lebar Bahu", placeholder: "40" },
-  { key: "arm_length", label: "Panjang Lengan", placeholder: "58" },
-  { key: "body_length", label: "Panjang Badan", placeholder: "68" },
+  { key: "chest_size", placeholder: "90" },
+  { key: "waist_size", placeholder: "72" },
+  { key: "hip_size", placeholder: "96" },
+  { key: "shoulder_width", placeholder: "40" },
+  { key: "arm_length", placeholder: "58" },
+  { key: "body_length", placeholder: "68" },
 ];
 
 const MEASUREMENT_COLUMNS = [
@@ -97,7 +98,18 @@ const sanitizeDecimalInput = (text) => {
   return normalized;
 };
 
+const getInitials = (name) => {
+  if (!name || name === "-") return "C";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+};
+
 export default function CustomerProfileScreen() {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const [userData, setUserData] = useState(null);
   const [accountProfile, setAccountProfile] = useState(null);
   const [measurementId, setMeasurementId] = useState(null);
@@ -206,9 +218,9 @@ export default function CustomerProfileScreen() {
 
       if (measurementRes.error) {
         Alert.alert(
-          "Gagal Memuat Ukuran",
+          tRef.current("customerProfile.loadMeasFailTitle"),
           measurementRes.error.message ||
-            "Terjadi kesalahan saat mengambil data ukuran tubuh.",
+            tRef.current("customerProfile.loadMeasFailDesc"),
         );
         return;
       }
@@ -231,8 +243,8 @@ export default function CustomerProfileScreen() {
       }
     } catch (err) {
       Alert.alert(
-        "Error",
-        err?.message || "Gagal memuat data profil. Coba lagi nanti.",
+        tRef.current("customerProfile.errorTitle"),
+        err?.message || tRef.current("customerProfile.loadProfileFailDesc"),
       );
     } finally {
       setInitialLoading(false);
@@ -252,8 +264,8 @@ export default function CustomerProfileScreen() {
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
         Alert.alert(
-          "Izin Ditolak",
-          "Izinkan akses galeri di pengaturan HP untuk memilih foto profil.",
+          t("customerProfile.permDeniedTitle"),
+          t("customerProfile.permDeniedDesc"),
         );
         return;
       }
@@ -271,13 +283,19 @@ export default function CustomerProfileScreen() {
 
       const asset = result.assets[0];
       if (!asset.base64) {
-        Alert.alert("Gagal", "Data gambar tidak terbaca. Coba foto lain.");
+        Alert.alert(
+          t("customerProfile.failTitle"),
+          t("customerProfile.imageUnreadableDesc"),
+        );
         return;
       }
 
       const estimatedBytes = Math.floor((asset.base64.length * 3) / 4);
       if (estimatedBytes > 5 * 1024 * 1024) {
-        Alert.alert("Ukuran Terlalu Besar", "Maksimal ukuran foto 5 MB.");
+        Alert.alert(
+          t("customerProfile.fileTooLargeTitle"),
+          t("customerProfile.fileTooLargeDesc"),
+        );
         return;
       }
 
@@ -318,11 +336,14 @@ export default function CustomerProfileScreen() {
 
       setAccountProfile(updatedProfile);
       await syncSessionCache(updatedProfile);
-      Alert.alert("Berhasil", "Foto profil berhasil diperbarui.");
+      Alert.alert(
+        t("customerProfile.successTitle"),
+        t("customerProfile.avatarUpdatedDesc"),
+      );
     } catch (err) {
       Alert.alert(
-        "Gagal Upload Foto",
-        err?.message || "Tidak dapat mengunggah foto profil.",
+        t("customerProfile.uploadFailTitle"),
+        err?.message || t("customerProfile.uploadFailDesc"),
       );
     } finally {
       setUploadingAvatar(false);
@@ -345,12 +366,18 @@ export default function CustomerProfileScreen() {
     const trimmedPhone = accountForm.phone_number.trim();
 
     if (!trimmedName) {
-      Alert.alert("Validasi", "Nama lengkap tidak boleh kosong.");
+      Alert.alert(
+        t("customerProfile.validationTitle"),
+        t("customerProfile.nameRequiredDesc"),
+      );
       return;
     }
 
     if (trimmedPhone && !/^[0-9+()\-\s]{8,20}$/.test(trimmedPhone)) {
-      Alert.alert("Validasi", "Format nomor telepon tidak valid.");
+      Alert.alert(
+        t("customerProfile.validationTitle"),
+        t("customerProfile.invalidPhoneDesc"),
+      );
       return;
     }
 
@@ -371,11 +398,14 @@ export default function CustomerProfileScreen() {
       setAccountProfile(data);
       await syncSessionCache(data);
       setAccountModalVisible(false);
-      Alert.alert("Berhasil", "Data akun berhasil diperbarui.");
+      Alert.alert(
+        t("customerProfile.successTitle"),
+        t("customerProfile.accountUpdatedDesc"),
+      );
     } catch (err) {
       Alert.alert(
-        "Gagal Menyimpan",
-        err?.message || "Tidak dapat memperbarui data akun.",
+        t("customerProfile.saveFailTitle"),
+        err?.message || t("customerProfile.accountSaveFailDesc"),
       );
     } finally {
       setSavingAccount(false);
@@ -398,24 +428,33 @@ export default function CustomerProfileScreen() {
     const { oldPassword, newPassword, confirmPassword } = passwordForm;
 
     if (!oldPassword || !newPassword || !confirmPassword) {
-      Alert.alert("Validasi", "Semua kolom password wajib diisi.");
+      Alert.alert(
+        t("customerProfile.validationTitle"),
+        t("customerProfile.passwordAllRequired"),
+      );
       return;
     }
 
     if (newPassword.length < 6) {
-      Alert.alert("Validasi", "Password baru minimal 6 karakter.");
+      Alert.alert(
+        t("customerProfile.validationTitle"),
+        t("customerProfile.passwordMinLength"),
+      );
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      Alert.alert("Validasi", "Konfirmasi password baru tidak cocok.");
+      Alert.alert(
+        t("customerProfile.validationTitle"),
+        t("customerProfile.passwordMismatch"),
+      );
       return;
     }
 
     if (oldPassword === newPassword) {
       Alert.alert(
-        "Validasi",
-        "Password baru harus berbeda dari password lama.",
+        t("customerProfile.validationTitle"),
+        t("customerProfile.passwordSameAsOld"),
       );
       return;
     }
@@ -432,18 +471,21 @@ export default function CustomerProfileScreen() {
 
       if (!data?.success) {
         Alert.alert(
-          "Gagal",
-          data?.message || "Password tidak dapat diperbarui.",
+          t("customerProfile.failTitle"),
+          data?.message || t("customerProfile.passwordUpdateFailDesc"),
         );
         return;
       }
 
       setPasswordModalVisible(false);
-      Alert.alert("Berhasil", data.message || "Password berhasil diperbarui.");
+      Alert.alert(
+        t("customerProfile.successTitle"),
+        data.message || t("customerProfile.passwordUpdatedDesc"),
+      );
     } catch (err) {
       Alert.alert(
-        "Error",
-        err?.message || "Terjadi kesalahan saat mengubah password.",
+        t("customerProfile.errorTitle"),
+        err?.message || t("customerProfile.passwordErrorDesc"),
       );
     } finally {
       setChangingPassword(false);
@@ -457,7 +499,10 @@ export default function CustomerProfileScreen() {
 
   const handleSaveMeasurements = async () => {
     if (!userData?.id) {
-      Alert.alert("Sesi Tidak Valid", "Silakan login ulang terlebih dahulu.");
+      Alert.alert(
+        t("customerProfile.invalidSessionTitle"),
+        t("customerProfile.invalidSessionDesc"),
+      );
       return;
     }
 
@@ -471,8 +516,10 @@ export default function CustomerProfileScreen() {
       const num = Number(raw);
       if (Number.isNaN(num) || num <= 0 || num > 300) {
         Alert.alert(
-          "Ukuran Tidak Valid",
-          `${field.label} harus berupa angka antara 1 sampai 300 cm.`,
+          t("customerProfile.invalidMeasTitle"),
+          t("customerProfile.invalidMeasDesc", {
+            field: t(`customerProfile.measLabels.${field.key}`),
+          }),
         );
         return;
       }
@@ -488,8 +535,8 @@ export default function CustomerProfileScreen() {
 
     if (!hasAnyValue) {
       Alert.alert(
-        "Validasi",
-        "Isi minimal satu ukuran tubuh sebelum menyimpan.",
+        t("customerProfile.validationTitle"),
+        t("customerProfile.measAtLeastOne"),
       );
       return;
     }
@@ -534,11 +581,14 @@ export default function CustomerProfileScreen() {
       setSavedMeasurement(result.data);
       syncMeasurementForm(result.data);
       setIsEditingMeasurement(false);
-      Alert.alert("Berhasil", "Data ukuran tubuh berhasil disimpan!");
+      Alert.alert(
+        t("customerProfile.successTitle"),
+        t("customerProfile.measSavedDesc"),
+      );
     } catch (err) {
       Alert.alert(
-        "Gagal Menyimpan",
-        err?.message || "Tidak dapat menyimpan data ukuran tubuh.",
+        t("customerProfile.saveFailTitle"),
+        err?.message || t("customerProfile.measSaveFailDesc"),
       );
     } finally {
       setSavingMeasurement(false);
@@ -546,32 +596,43 @@ export default function CustomerProfileScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert("Sign Out", "Apakah kamu yakin ingin keluar dari akun?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Keluar",
-        style: "destructive",
-        onPress: async () => {
-          await AsyncStorage.removeItem("userSession");
-          Alert.alert("Logout", "Sampai jumpa!");
-          // Tambahkan logika reset navigasi ke Login di App.js
+    Alert.alert(
+      t("customerProfile.logoutTitle"),
+      t("customerProfile.logoutConfirmDesc"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("customerProfile.logoutConfirmBtn"),
+          style: "destructive",
+          onPress: async () => {
+            await AsyncStorage.removeItem("userSession");
+            Alert.alert(
+              t("customerProfile.logoutDoneTitle"),
+              t("customerProfile.logoutDoneDesc"),
+            );
+            // Tambahkan logika reset navigasi ke Login di App.js
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
-  const displayName = accountProfile?.name || userData?.name || "Customer";
+  const displayName =
+    accountProfile?.name ||
+    userData?.name ||
+    t("customerProfile.defaultCustomer");
   const displayEmail = accountProfile?.email || userData?.email || "-";
   const displayPhone = accountProfile?.phone_number || "";
-  const displayRole = accountProfile?.role || userData?.role || "customer";
+  const rawRole = String(
+    accountProfile?.role || userData?.role || "customer",
+  ).toLowerCase();
+  const displayRole =
+    rawRole === "customer"
+      ? t("customerProfile.roleCustomer")
+      : rawRole === "tailor"
+        ? t("customerProfile.roleTailor")
+        : rawRole.toUpperCase();
   const avatarUrl = accountProfile?.avatar_url || userData?.avatar_url || null;
-
-  const getInitials = (name) => {
-    if (!name || name === "-") return "C";
-    const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-    return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
-  };
 
   const completedCount = MEASUREMENT_FIELDS.filter((f) => {
     const val = savedMeasurement?.[f.key];
@@ -588,7 +649,9 @@ export default function CustomerProfileScreen() {
         <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#642D40" />
-          <Text style={styles.loadingText}>Memuat profil...</Text>
+          <Text style={styles.loadingText}>
+            {t("customerProfile.loadingText")}
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -600,16 +663,18 @@ export default function CustomerProfileScreen() {
         <StatusBar barStyle="dark-content" backgroundColor="#F9F6F6" />
         <View style={styles.centered}>
           <Ionicons name="person-circle-outline" size={64} color="#642D40" />
-          <Text style={styles.emptyTitle}>Sesi tidak ditemukan</Text>
+          <Text style={styles.emptyTitle}>{t("common.sessionMissing")}</Text>
           <Text style={styles.emptySubtitle}>
-            Silakan login kembali untuk mengakses profil dan ukuran tubuh kamu.
+            {t("customerProfile.sessionMissingDesc")}
           </Text>
           <TouchableOpacity
             style={styles.saveButton}
             onPress={() => loadProfile()}
             activeOpacity={0.8}
           >
-            <Text style={styles.saveText}>Muat Ulang</Text>
+            <Text style={styles.saveText}>
+              {t("customerProfile.reloadBtn")}
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -636,7 +701,7 @@ export default function CustomerProfileScreen() {
             />
           }
         >
-          <Text style={styles.title}>Profil</Text>
+          <Text style={styles.title}>{t("customerProfile.title")}</Text>
 
           {/* Kartu Data Akun & Foto Profil */}
           <View style={styles.card}>
@@ -672,9 +737,7 @@ export default function CustomerProfileScreen() {
                 </Text>
                 <View style={styles.roleBadge}>
                   <Ionicons name="person-outline" size={12} color="#642D40" />
-                  <Text style={styles.roleText}>
-                    {String(displayRole).toUpperCase()}
-                  </Text>
+                  <Text style={styles.roleText}>{displayRole}</Text>
                 </View>
                 <TouchableOpacity
                   onPress={handlePickAndUploadAvatar}
@@ -682,10 +745,10 @@ export default function CustomerProfileScreen() {
                 >
                   <Text style={styles.changePhotoHint}>
                     {uploadingAvatar
-                      ? "Mengunggah foto..."
+                      ? t("customerProfile.uploadingPhoto")
                       : avatarUrl
-                        ? "Ketuk foto untuk mengganti"
-                        : "Tambahkan foto profil"}
+                        ? t("customerProfile.tapToChangePhoto")
+                        : t("customerProfile.addProfilePhoto")}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -695,7 +758,9 @@ export default function CustomerProfileScreen() {
 
             <View style={styles.infoRow}>
               <Ionicons name="mail-outline" size={18} color="#642D40" />
-              <Text style={styles.infoLabel}>Email</Text>
+              <Text style={styles.infoLabel}>
+                {t("customerProfile.emailLabel")}
+              </Text>
               <Text style={styles.infoValue} numberOfLines={1}>
                 {displayEmail}
               </Text>
@@ -703,7 +768,9 @@ export default function CustomerProfileScreen() {
 
             <View style={[styles.infoRow, styles.noMarginBottom]}>
               <Ionicons name="call-outline" size={18} color="#642D40" />
-              <Text style={styles.infoLabel}>Telepon</Text>
+              <Text style={styles.infoLabel}>
+                {t("customerProfile.phoneLabel")}
+              </Text>
               <Text
                 style={[
                   styles.infoValue,
@@ -711,7 +778,7 @@ export default function CustomerProfileScreen() {
                 ]}
                 numberOfLines={1}
               >
-                {displayPhone || "Belum dilengkapi"}
+                {displayPhone || t("customerProfile.notCompleted")}
               </Text>
             </View>
 
@@ -724,7 +791,9 @@ export default function CustomerProfileScreen() {
                 activeOpacity={0.7}
               >
                 <Ionicons name="person-outline" size={16} color="#642D40" />
-                <Text style={styles.secondaryActionText}>Edit Akun</Text>
+                <Text style={styles.secondaryActionText}>
+                  {t("customerProfile.editAccountBtn")}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -737,7 +806,9 @@ export default function CustomerProfileScreen() {
                   size={16}
                   color="#642D40"
                 />
-                <Text style={styles.secondaryActionText}>Ubah Password</Text>
+                <Text style={styles.secondaryActionText}>
+                  {t("customerProfile.changePasswordBtn")}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -746,11 +817,16 @@ export default function CustomerProfileScreen() {
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
               <View style={styles.cardHeaderLeft}>
-                <Text style={styles.sectionTitle}>Ukuran Tubuh</Text>
+                <Text style={styles.sectionTitle}>
+                  {t("customerProfile.measurementTitle")}
+                </Text>
                 <Text style={styles.progressCaption}>
                   {isComplete
-                    ? "Semua ukuran sudah lengkap (cm)"
-                    : `${completedCount} dari ${totalFields} ukuran terisi`}
+                    ? t("customerProfile.measCompleteCaption")
+                    : t("customerProfile.measProgressCaption", {
+                        completed: completedCount,
+                        total: totalFields,
+                      })}
                 </Text>
               </View>
 
@@ -762,7 +838,9 @@ export default function CustomerProfileScreen() {
                 >
                   <Ionicons name="create-outline" size={15} color="#642D40" />
                   <Text style={styles.editButtonText}>
-                    {isComplete ? "Edit" : "Lengkapi"}
+                    {isComplete
+                      ? t("customerProfile.editBtn")
+                      : t("customerProfile.completeBtn")}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -792,7 +870,7 @@ export default function CustomerProfileScreen() {
                     return (
                       <View key={field.key} style={styles.measurementTile}>
                         <Text style={styles.measurementLabel} numberOfLines={1}>
-                          {field.label}
+                          {t(`customerProfile.measLabels.${field.key}`)}
                         </Text>
                         <Text
                           style={
@@ -801,7 +879,9 @@ export default function CustomerProfileScreen() {
                               : styles.measurementEmpty
                           }
                         >
-                          {hasValue ? `${value} cm` : "Belum diisi"}
+                          {hasValue
+                            ? `${value} cm`
+                            : t("customerProfile.notFilled")}
                         </Text>
                       </View>
                     );
@@ -817,7 +897,7 @@ export default function CustomerProfileScreen() {
                       style={styles.notesIcon}
                     />
                     <Text style={styles.measurementLabel}>
-                      Catatan Tambahan
+                      {t("customerProfile.additionalNotesLabel")}
                     </Text>
                   </View>
                   <Text
@@ -827,22 +907,22 @@ export default function CustomerProfileScreen() {
                         : styles.measurementEmpty
                     }
                   >
-                    {savedMeasurement?.[NOTES_COLUMN] || "Belum ada catatan"}
+                    {savedMeasurement?.[NOTES_COLUMN] ||
+                      t("customerProfile.noNotes")}
                   </Text>
                 </View>
               </View>
             ) : (
               <View>
                 <Text style={styles.formHelperText}>
-                  Masukkan ukuran dalam satuan sentimeter (cm). Boleh
-                  dikosongkan sementara jika belum diukur.
+                  {t("customerProfile.measFormHelper")}
                 </Text>
 
                 <View style={styles.measurementGrid}>
                   {MEASUREMENT_FIELDS.map((field) => (
                     <View key={field.key} style={styles.gridInputWrap}>
                       <Text style={styles.gridLabel} numberOfLines={1}>
-                        {field.label}
+                        {t(`customerProfile.measLabels.${field.key}`)}
                       </Text>
                       <View style={styles.unitInputContainer}>
                         <TextInput
@@ -866,10 +946,12 @@ export default function CustomerProfileScreen() {
                 </View>
 
                 <View style={styles.notesInputSection}>
-                  <Text style={styles.label}>Catatan Tambahan (Opsional)</Text>
+                  <Text style={styles.label}>
+                    {t("customerProfile.additionalNotesOptional")}
+                  </Text>
                   <TextInput
                     style={[styles.input, styles.multilineInput]}
-                    placeholder="Contoh: Suka potongan agak longgar di bagian bahu"
+                    placeholder={t("customerProfile.notesPlaceholder")}
                     placeholderTextColor="#9CA3AF"
                     value={measurementForm[NOTES_COLUMN]}
                     onChangeText={(v) =>
@@ -893,7 +975,9 @@ export default function CustomerProfileScreen() {
                       disabled={savingMeasurement}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.cancelText}>Batal</Text>
+                      <Text style={styles.cancelText}>
+                        {t("common.cancel")}
+                      </Text>
                     </TouchableOpacity>
                   )}
 
@@ -910,7 +994,9 @@ export default function CustomerProfileScreen() {
                     {savingMeasurement ? (
                       <ActivityIndicator size="small" color="#FFF" />
                     ) : (
-                      <Text style={styles.saveText}>Simpan Ukuran</Text>
+                      <Text style={styles.saveText}>
+                        {t("customerProfile.saveMeasBtn")}
+                      </Text>
                     )}
                   </TouchableOpacity>
                 </View>
@@ -929,7 +1015,9 @@ export default function CustomerProfileScreen() {
               color="#B22031"
               style={styles.logoutIcon}
             />
-            <Text style={styles.logoutText}>Sign Out</Text>
+            <Text style={styles.logoutText}>
+              {t("customerProfile.signOutBtn")}
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -949,7 +1037,9 @@ export default function CustomerProfileScreen() {
         >
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Data Akun</Text>
+              <Text style={styles.modalTitle}>
+                {t("customerProfile.editAccountModalTitle")}
+              </Text>
               <TouchableOpacity
                 onPress={() => setAccountModalVisible(false)}
                 disabled={savingAccount}
@@ -959,11 +1049,12 @@ export default function CustomerProfileScreen() {
             </View>
 
             <Text style={styles.label}>
-              Nama Lengkap <Text style={styles.required}>*</Text>
+              {t("customerProfile.fullNameLabel")}{" "}
+              <Text style={styles.required}>*</Text>
             </Text>
             <TextInput
               style={styles.input}
-              placeholder="Masukkan nama"
+              placeholder={t("customerProfile.namePlaceholder")}
               placeholderTextColor="#9CA3AF"
               value={accountForm.name}
               onChangeText={(v) =>
@@ -972,10 +1063,12 @@ export default function CustomerProfileScreen() {
               editable={!savingAccount}
             />
 
-            <Text style={styles.label}>Nomor Telepon</Text>
+            <Text style={styles.label}>
+              {t("customerProfile.phoneNumberLabel")}
+            </Text>
             <TextInput
               style={styles.input}
-              placeholder="Contoh: 081234567890"
+              placeholder={t("customerProfile.phonePlaceholder")}
               placeholderTextColor="#9CA3AF"
               value={accountForm.phone_number}
               onChangeText={(v) =>
@@ -991,7 +1084,7 @@ export default function CustomerProfileScreen() {
                 onPress={() => setAccountModalVisible(false)}
                 disabled={savingAccount}
               >
-                <Text style={styles.cancelText}>Batal</Text>
+                <Text style={styles.cancelText}>{t("common.cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1006,7 +1099,9 @@ export default function CustomerProfileScreen() {
                 {savingAccount ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Text style={styles.saveText}>Simpan</Text>
+                  <Text style={styles.saveText}>
+                    {t("customerProfile.saveBtn")}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1029,7 +1124,9 @@ export default function CustomerProfileScreen() {
         >
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Ubah Password</Text>
+              <Text style={styles.modalTitle}>
+                {t("customerProfile.changePasswordModalTitle")}
+              </Text>
               <TouchableOpacity
                 onPress={() => setPasswordModalVisible(false)}
                 disabled={changingPassword}
@@ -1038,11 +1135,13 @@ export default function CustomerProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Password Lama</Text>
+            <Text style={styles.label}>
+              {t("customerProfile.oldPasswordLabel")}
+            </Text>
             <View style={styles.passwordInputWrap}>
               <TextInput
                 style={styles.passwordInput}
-                placeholder="Masukkan password saat ini"
+                placeholder={t("customerProfile.oldPasswordPlaceholder")}
                 placeholderTextColor="#9CA3AF"
                 secureTextEntry={!showPasswords.old}
                 autoCapitalize="none"
@@ -1066,11 +1165,13 @@ export default function CustomerProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Password Baru</Text>
+            <Text style={styles.label}>
+              {t("customerProfile.newPasswordLabel")}
+            </Text>
             <View style={styles.passwordInputWrap}>
               <TextInput
                 style={styles.passwordInput}
-                placeholder="Minimal 6 karakter"
+                placeholder={t("customerProfile.newPasswordPlaceholder")}
                 placeholderTextColor="#9CA3AF"
                 secureTextEntry={!showPasswords.new}
                 autoCapitalize="none"
@@ -1094,11 +1195,13 @@ export default function CustomerProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Konfirmasi Password Baru</Text>
+            <Text style={styles.label}>
+              {t("customerProfile.confirmPasswordLabel")}
+            </Text>
             <View style={styles.passwordInputWrap}>
               <TextInput
                 style={styles.passwordInput}
-                placeholder="Ulangi password baru"
+                placeholder={t("customerProfile.confirmPasswordPlaceholder")}
                 placeholderTextColor="#9CA3AF"
                 secureTextEntry={!showPasswords.confirm}
                 autoCapitalize="none"
@@ -1133,7 +1236,7 @@ export default function CustomerProfileScreen() {
                 onPress={() => setPasswordModalVisible(false)}
                 disabled={changingPassword}
               >
-                <Text style={styles.cancelText}>Batal</Text>
+                <Text style={styles.cancelText}>{t("common.cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1148,7 +1251,9 @@ export default function CustomerProfileScreen() {
                 {changingPassword ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Text style={styles.saveText}>Perbarui</Text>
+                  <Text style={styles.saveText}>
+                    {t("customerProfile.updateBtn")}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
