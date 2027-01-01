@@ -276,7 +276,7 @@ export default function OrderApprovalScreen({ navigation, route }) {
   const [priceInput, setPriceInput] = useState("");
   const [tailorNote, setTailorNote] = useState("");
   const [loadingMeasurement, setLoadingMeasurement] = useState(false);
-  const [submittingAction, setSubmittingAction] = useState(null); // "offer" | "revise" | "reject" | "step" | "note" | null
+  const [submittingAction, setSubmittingAction] = useState(null);
 
   const activeOrderIdRef = useRef(null);
   const skipInitialFocusRef = useRef(true);

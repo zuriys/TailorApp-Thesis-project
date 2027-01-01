@@ -37,7 +37,7 @@ export default function RegisterScreen({ navigation }) {
       formData.append("role", role);
       formData.append("name", name);
       formData.append("email", email);
-      formData.append("password", password); // <--- PASSWORD DIKIRIM KE PYTHON DI SINI
+      formData.append("password", password); // PASSWORD DIKIRIM KE PYTHON
 
       // 2. Kirim ke Backend Python
       const response = await axios.post(`${BACKEND_URL}/register`, formData, {

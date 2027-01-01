@@ -1,7 +1,3 @@
-from PIL import Image, ImageOps
-from fastapi import FastAPI, UploadFile, File, Form
-
-
 import os
 import io
 import pickle
@@ -480,7 +476,7 @@ async def login(identifier: str = Form(...), password: str = Form(...)):
         return {"status": "error", "message": "Terjadi kesalahan pada server"}
 
 
-import os
+
 port = int(os.environ.get("PORT", 8000))
 if __name__ == "__main__":
     import uvicorn
