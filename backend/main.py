@@ -66,10 +66,22 @@ print("Model Berhasil Dimuat!")
 
 
 with open(ENCODER_PATH, "rb") as f:
-    le = pickle.load(f)
+    header = f.read(60)
+    f.seek(0)
+    try:
+        le = pickle.load(f)
+    except Exception as e_pickle:
+        print(f"pickle.load gagal ({e_pickle}), mencoba joblib.load...")
+        try:
+            import joblib
+            le = joblib.load(ENCODER_PATH)
+        except Exception as e_joblib:
+            raise RuntimeError(
+                f"Gagal load label_encoder.pkl. Header={header!r} | joblib={e_joblib}"
+            )
 print("Kamus Label Berhasil Dimuat!")
 
-    
+
 # Ambil layer Vektor (GAP Layer)
 try:
     vector_model = tf.keras.Model(
