@@ -34,13 +34,20 @@ app.add_middleware(
 
 
 # 2. --- LOAD AI (EFFICIENTNET) ---
-MODEL_PATH = "model_tailor.keras"  # Pastikan nama file sesuai
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "model_tailor.keras")
+ENCODER_PATH = os.path.join(BASE_DIR, "label_encoder.pkl")
+
+print("BASE_DIR:", BASE_DIR)
+print("Isi folder BASE_DIR:", os.listdir(BASE_DIR))
+
 model = tf.keras.models.load_model(MODEL_PATH)
 model.build(input_shape=(None, 224, 224, 3))
 
-with open("label_encoder.pkl", "rb") as f:
+with open(ENCODER_PATH, "rb") as f:
     le = pickle.load(f)
-
+    
+    
 # Ambil layer Vektor (GAP Layer)
 try:
     vector_model = tf.keras.Model(
@@ -477,7 +484,7 @@ async def login(identifier: str = Form(...), password: str = Form(...)):
 
 
 
-port = int(os.environ.get("PORT", 8000))
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run("main:app", host="0.0.0.0", port=port)
