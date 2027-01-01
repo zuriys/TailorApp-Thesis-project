@@ -7,7 +7,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LanguageProvider, useLanguage } from "./src/context/LanguageContext";
-
+import { RealtimeProvider } from "./src/context/RealtimeContext";
 // Import Halaman
 import LoginScreen from "./src/screens/LoginScreen";
 import RegisterScreen from "./src/screens/RegisterScreen";
@@ -299,35 +299,39 @@ export default function App() {
 
   return (
     <LanguageProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <NavigationContainer>
-          <Stack.Navigator screenOptions={{ headerShown: false }}>
-            {userSession == null ? (
-              <>
-                <Stack.Screen name="Login">
+      <RealtimeProvider enabled={userSession != null}>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <NavigationContainer>
+            <Stack.Navigator screenOptions={{ headerShown: false }}>
+              {userSession == null ? (
+                <>
+                  <Stack.Screen name="Login">
+                    {(props) => (
+                      <LoginScreen
+                        {...props}
+                        onLoginSuccess={(data) => setUserSession(data)}
+                      />
+                    )}
+                  </Stack.Screen>
+                  <Stack.Screen name="Register" component={RegisterScreen} />
+                </>
+              ) : userSession.role === "tailor" ? (
+                <Stack.Screen name="TailorMain">
                   {(props) => (
-                    <LoginScreen
-                      {...props}
-                      onLoginSuccess={(data) => setUserSession(data)}
-                    />
+                    <TailorNavigator {...props} onLogout={handleLogout} />
                   )}
                 </Stack.Screen>
-                <Stack.Screen name="Register" component={RegisterScreen} />
-              </>
-            ) : userSession.role === "tailor" ? (
-              <Stack.Screen name="TailorMain">
-                {(props) => (
-                  <TailorNavigator {...props} onLogout={handleLogout} />
-                )}
-              </Stack.Screen>
-            ) : (
-              <Stack.Screen name="CustomerMain">
-                {(props) => <CustomerTabs {...props} onLogout={handleLogout} />}
-              </Stack.Screen>
-            )}
-          </Stack.Navigator>
-        </NavigationContainer>
-      </GestureHandlerRootView>
+              ) : (
+                <Stack.Screen name="CustomerMain">
+                  {(props) => (
+                    <CustomerTabs {...props} onLogout={handleLogout} />
+                  )}
+                </Stack.Screen>
+              )}
+            </Stack.Navigator>
+          </NavigationContainer>
+        </GestureHandlerRootView>
+      </RealtimeProvider>
     </LanguageProvider>
   );
 }

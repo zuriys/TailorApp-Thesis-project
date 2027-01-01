@@ -17,6 +17,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../config/supabase";
 import { useLanguage } from "../../context/LanguageContext";
+import { useRealtimeRefresh } from "../../context/RealtimeContext";
 
 const TOTAL_PROGRESS_STEPS = 10;
 
@@ -77,117 +78,119 @@ export default function DashboardScreen({ navigation }) {
   const skipInitialFocusRef = useRef(true);
 
   const fetchDashboardData = useCallback(
-    async (tailorId, isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+    async (tailorId, isRefresh = false, silent = false) => {
+      if (!silent) {
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
 
-      try {
-        // 1. Ambil produk milik tailor (FK kolom asli: id_user)
-        const { data: myProducts, error: productsError } = await supabase
-          .from("products")
-          .select("*")
-          .eq("id_user", tailorId);
+        try {
+          // 1. Ambil produk milik tailor (FK kolom asli: id_user)
+          const { data: myProducts, error: productsError } = await supabase
+            .from("products")
+            .select("*")
+            .eq("id_user", tailorId);
 
-        if (productsError) {
-          console.log("Error products:", productsError);
-          setProductCount(0);
-          setOrders([]);
+          if (productsError) {
+            console.log("Error products:", productsError);
+            setProductCount(0);
+            setOrders([]);
+            setStats({
+              pending: 0,
+              waiting_customer: 0,
+              active: 0,
+              completed: 0,
+            });
+            return;
+          }
+
+          const productList = myProducts || [];
+          setProductCount(productList.length);
+
+          const productMap = new Map();
+          const productIds = [];
+          productList.forEach((p) => {
+            if (!p.id) return;
+            productIds.push(p.id);
+            productMap.set(p.id, {
+              name: pickField(p, [
+                "name",
+                "product_name",
+                "title",
+                "nama_produk",
+              ]),
+              imageUrl: pickField(p, [
+                "image_url",
+                "photo_url",
+                "image",
+                "thumbnail_url",
+                "foto_url",
+              ]),
+            });
+          });
+
+          if (productIds.length === 0) {
+            setOrders([]);
+            setStats({
+              pending: 0,
+              waiting_customer: 0,
+              active: 0,
+              completed: 0,
+            });
+            return;
+          }
+
+          // 2. Ambil hanya pesanan untuk produk milik tailor ini
+          const { data: orderData, error: orderError } = await supabase
+            .from("orders")
+            .select(
+              "id, customer_id, product_id, status, total_price, note, order_date, current_step",
+            )
+            .in("product_id", productIds)
+            .order("order_date", { ascending: false });
+
+          if (orderError) {
+            console.log("Error orders:", orderError);
+            return;
+          }
+
+          const allOrders = orderData || [];
+
+          // 3. Kelompokkan status agar selaras dengan OrderApprovalScreen.js
+          const pendingOrders = allOrders.filter(
+            (o) => String(o.status || "").toLowerCase() === "pending",
+          );
+          const waitingCustomerOrders = allOrders.filter(
+            (o) => String(o.status || "").toLowerCase() === "waiting_customer",
+          );
+          const completedOrders = allOrders.filter((o) =>
+            COMPLETED_STATUSES.includes(String(o.status || "").toLowerCase()),
+          );
+          const activeOrders = allOrders
+            .filter((o) =>
+              ACTIVE_STATUSES.includes(String(o.status || "").toLowerCase()),
+            )
+            .map((o) => {
+              const prod = productMap.get(o.product_id);
+              return {
+                ...o,
+                productName: prod?.name || null,
+                productImageUrl: prod?.imageUrl || null,
+              };
+            });
+
           setStats({
-            pending: 0,
-            waiting_customer: 0,
-            active: 0,
-            completed: 0,
+            pending: pendingOrders.length,
+            waiting_customer: waitingCustomerOrders.length,
+            active: activeOrders.length,
+            completed: completedOrders.length,
           });
-          return;
+          setOrders(activeOrders);
+        } catch (err) {
+          console.log("Gagal fetch dashboard:", err);
+        } finally {
+          setLoading(false);
+          setRefreshing(false);
         }
-
-        const productList = myProducts || [];
-        setProductCount(productList.length);
-
-        const productMap = new Map();
-        const productIds = [];
-        productList.forEach((p) => {
-          if (!p.id) return;
-          productIds.push(p.id);
-          productMap.set(p.id, {
-            name: pickField(p, [
-              "name",
-              "product_name",
-              "title",
-              "nama_produk",
-            ]),
-            imageUrl: pickField(p, [
-              "image_url",
-              "photo_url",
-              "image",
-              "thumbnail_url",
-              "foto_url",
-            ]),
-          });
-        });
-
-        if (productIds.length === 0) {
-          setOrders([]);
-          setStats({
-            pending: 0,
-            waiting_customer: 0,
-            active: 0,
-            completed: 0,
-          });
-          return;
-        }
-
-        // 2. Ambil hanya pesanan untuk produk milik tailor ini
-        const { data: orderData, error: orderError } = await supabase
-          .from("orders")
-          .select(
-            "id, customer_id, product_id, status, total_price, note, order_date, current_step",
-          )
-          .in("product_id", productIds)
-          .order("order_date", { ascending: false });
-
-        if (orderError) {
-          console.log("Error orders:", orderError);
-          return;
-        }
-
-        const allOrders = orderData || [];
-
-        // 3. Kelompokkan status agar selaras dengan OrderApprovalScreen.js
-        const pendingOrders = allOrders.filter(
-          (o) => String(o.status || "").toLowerCase() === "pending",
-        );
-        const waitingCustomerOrders = allOrders.filter(
-          (o) => String(o.status || "").toLowerCase() === "waiting_customer",
-        );
-        const completedOrders = allOrders.filter((o) =>
-          COMPLETED_STATUSES.includes(String(o.status || "").toLowerCase()),
-        );
-        const activeOrders = allOrders
-          .filter((o) =>
-            ACTIVE_STATUSES.includes(String(o.status || "").toLowerCase()),
-          )
-          .map((o) => {
-            const prod = productMap.get(o.product_id);
-            return {
-              ...o,
-              productName: prod?.name || null,
-              productImageUrl: prod?.imageUrl || null,
-            };
-          });
-
-        setStats({
-          pending: pendingOrders.length,
-          waiting_customer: waitingCustomerOrders.length,
-          active: activeOrders.length,
-          completed: completedOrders.length,
-        });
-        setOrders(activeOrders);
-      } catch (err) {
-        console.log("Gagal fetch dashboard:", err);
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
       }
     },
     [],

@@ -24,9 +24,6 @@ import { supabase } from "../../config/supabase";
 import { BACKEND_URL } from "../../config/api";
 import { useLanguage } from "../../context/LanguageContext";
 
-// ============================================================
-// KONFIGURASI BACKEND FASTAPI (diambil dari config/api.js)
-// ============================================================
 const API_BASE_URL = BACKEND_URL;
 const REQUEST_TIMEOUT_MS = 25000;
 const DEFAULT_MATCH_COUNT = 5;
@@ -125,7 +122,7 @@ export default function AIStyleScreen({ navigation }) {
 
   const [userData, setUserData] = useState(null);
 
-  // Input & konfigurasi pencarian AI (default 30%)
+  // Input & konfigurasi pencarian Match AI (default 30%)
   const [selectedImage, setSelectedImage] = useState(null);
   const [threshold, setThreshold] = useState(0.3);
 
@@ -1214,7 +1211,7 @@ const styles = StyleSheet.create({
     paddingBottom: 112,
   },
 
-  // --- AREA UPLOAD MINIMALIS ---
+  //AREA UPLOAD
   uploadSection: {
     marginBottom: 24,
   },
