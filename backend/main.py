@@ -41,6 +41,10 @@ ENCODER_PATH = os.path.join(BASE_DIR, "label_encoder.pkl")
 print("BASE_DIR:", BASE_DIR)
 print("Isi folder BASE_DIR:", os.listdir(BASE_DIR))
 
+print("Ukuran model_tailor.keras (bytes):", os.path.getsize(MODEL_PATH))
+with open(MODEL_PATH, "rb") as _f:
+    print("Header 100 byte pertama:", _f.read(100))
+    
 model = tf.keras.models.load_model(MODEL_PATH)
 model.build(input_shape=(None, 224, 224, 3))
 
