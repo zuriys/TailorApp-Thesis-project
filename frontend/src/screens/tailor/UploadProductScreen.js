@@ -62,7 +62,7 @@ export default function UploadProductScreen({ route, navigation }) {
   const [loading, setLoading] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
 
-  // Begitu halaman dibuka, otomatis cari tahu siapa user yang login
+  // halaman dibuka, otomatis cari tahu siapa user yang login
   useEffect(() => {
     const loadUser = async () => {
       try {
@@ -102,7 +102,7 @@ export default function UploadProductScreen({ route, navigation }) {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        // Jika memakai Expo SDK 51 ke bawah, ganti menjadi ImagePicker.MediaTypeOptions.Images
+        // Jika  Expo SDK 51 ke bawah, ganti menjadi ImagePicker.MediaTypeOptions.Images
         mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [1, 1],
@@ -132,7 +132,7 @@ export default function UploadProductScreen({ route, navigation }) {
       }
 
       const result = await ImagePicker.launchCameraAsync({
-        // Jika memakai Expo SDK 51 ke bawah, ganti menjadi ImagePicker.MediaTypeOptions.Images
+        // Jika  Expo SDK 51 ke bawah, ganti menjadi ImagePicker.MediaTypeOptions.Images
         mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [1, 1],
