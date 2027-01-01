@@ -34,23 +34,41 @@ app.add_middleware(
 
 
 # 2. --- LOAD AI (EFFICIENTNET) ---
+import urllib.request
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "model_tailor.keras")
 ENCODER_PATH = os.path.join(BASE_DIR, "label_encoder.pkl")
+MODEL_URL = os.getenv("MODEL_URL")
 
-print("BASE_DIR:", BASE_DIR)
-print("Isi folder BASE_DIR:", os.listdir(BASE_DIR))
+# Download jika file belum ada ATAU ukurannya < 10 KB (masih pointer LFS 133 byte)
+if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 10000:
+    if MODEL_URL:
+        print("Mendownload model dari Supabase... (Tunggu sebentar)")
+        try:
+            urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+            print("Download Selesai!")
+        except Exception as e:
+            raise RuntimeError(f"Gagal download model: {e}")
+    else:
+        raise RuntimeError("ERROR: Variabel MODEL_URL belum diset di Railway!")
 
-print("Ukuran model_tailor.keras (bytes):", os.path.getsize(MODEL_PATH))
-with open(MODEL_PATH, "rb") as _f:
-    print("Header 100 byte pertama:", _f.read(100))
-    
+# Load model
+file_size = os.path.getsize(MODEL_PATH)
+print(f"Ukuran file model: {file_size / (1024*1024):.2f} MB")
+
+if file_size < 10000:
+    raise RuntimeError("File model masih berupa pointer LFS / korup!")
+
 model = tf.keras.models.load_model(MODEL_PATH)
 model.build(input_shape=(None, 224, 224, 3))
+print("Model Berhasil Dimuat!")
 
+# Load label encoder
 with open(ENCODER_PATH, "rb") as f:
     le = pickle.load(f)
-    
+
+
     
 # Ambil layer Vektor (GAP Layer)
 try:
