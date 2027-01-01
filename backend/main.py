@@ -36,38 +36,38 @@ app.add_middleware(
 # 2. --- LOAD AI (EFFICIENTNET) ---
 import urllib.request
 
+# --- KONFIGURASI PATH ---
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "model_tailor.keras")
 ENCODER_PATH = os.path.join(BASE_DIR, "label_encoder.pkl")
+
 MODEL_URL = os.getenv("MODEL_URL")
+ENCODER_URL = os.getenv("ENCODER_URL")
 
-# Download jika file belum ada ATAU ukurannya < 10 KB (masih pointer LFS 133 byte)
-if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 10000:
-    if MODEL_URL:
-        print("Mendownload model dari Supabase... (Tunggu sebentar)")
-        try:
-            urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
-            print("Download Selesai!")
-        except Exception as e:
-            raise RuntimeError(f"Gagal download model: {e}")
-    else:
-        raise RuntimeError("ERROR: Variabel MODEL_URL belum diset di Railway!")
+# --- FUNGSI DOWNLOAD OTOMATIS ---
+def download_asset(url, path, name, min_bytes=200):
+    if not os.path.exists(path) or os.path.getsize(path) < min_bytes:
+        if not url:
+            raise RuntimeError(f" ERROR: Variabel {name}_URL belum diset di Railway!")
+        print(f"📡 Mendownload {name} dari Supabase...")
+        if os.path.exists(path):
+            os.remove(path)  # Hapus pointer LFS (133 byte)
+        urllib.request.urlretrieve(url, path)
+        print(f"{name} selesai! Ukuran: {os.path.getsize(path)} bytes")
 
-# Load model
-file_size = os.path.getsize(MODEL_PATH)
-print(f"Ukuran file model: {file_size / (1024*1024):.2f} MB")
+# Jalankan Download
+download_asset(MODEL_URL, MODEL_PATH, "MODEL", min_bytes=10000)
+download_asset(ENCODER_URL, ENCODER_PATH, "ENCODER", min_bytes=200)
 
-if file_size < 10000:
-    raise RuntimeError("File model masih berupa pointer LFS / korup!")
-
+# --- LOAD ASSET ---
 model = tf.keras.models.load_model(MODEL_PATH)
 model.build(input_shape=(None, 224, 224, 3))
 print("Model Berhasil Dimuat!")
 
-# Load label encoder
+
 with open(ENCODER_PATH, "rb") as f:
     le = pickle.load(f)
-
+print("Kamus Label Berhasil Dimuat!")
 
     
 # Ambil layer Vektor (GAP Layer)
