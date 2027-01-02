@@ -20,6 +20,8 @@ import {
   Platform,
   StatusBar,
   Alert,
+  TextInput,
+  KeyboardAvoidingView,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
@@ -27,6 +29,19 @@ import { supabase } from "../../config/supabase";
 import { useLanguage } from "../../context/LanguageContext";
 
 const ALL_CATEGORIES_KEY = "__ALL__";
+
+// 9 kategori sesuai label encoder model EfficientNet-B0
+const MODEL_CATEGORIES = [
+  "Blazer",
+  "Dress",
+  "Hoodie",
+  "Longsleeve",
+  "Outwear",
+  "Pants",
+  "Shirt",
+  "Skirt",
+  "T-Shirt",
+];
 
 const ANDROID_TOP_PADDING =
   Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0;
@@ -39,6 +54,14 @@ const pickField = (obj, candidates) => {
     }
   }
   return null;
+};
+
+const extractStoragePath = (publicUrl, bucketName = "product-images") => {
+  if (!publicUrl || typeof publicUrl !== "string") return null;
+  const marker = `/${bucketName}/`;
+  const idx = publicUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return publicUrl.slice(idx + marker.length).split("?")[0];
 };
 
 const normalizeProduct = (raw) => {
@@ -86,6 +109,16 @@ export default function PortfolioScreen({ navigation }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
+  // --- STATE CRUD (EDIT & DELETE) ---
+  const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const [editName, setEditName] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+
   const skipInitialFocusRef = useRef(true);
 
   const fetchPortfolio = useCallback(async (isRefresh = false) => {
@@ -107,7 +140,6 @@ export default function PortfolioScreen({ navigation }) {
         return;
       }
 
-      // Mengambil produk HANYA milik penjahit ini
       const { data, error } = await supabase
         .from("products")
         .select("*")
@@ -131,7 +163,6 @@ export default function PortfolioScreen({ navigation }) {
     fetchPortfolio(false);
   }, [fetchPortfolio]);
 
-  // Auto-refresh saat kembali dari UploadProductScreen
   useEffect(() => {
     if (!navigation?.addListener) return undefined;
     const unsubscribe = navigation.addListener("focus", () => {
@@ -144,7 +175,6 @@ export default function PortfolioScreen({ navigation }) {
     return unsubscribe;
   }, [navigation, fetchPortfolio]);
 
-  // Key internal kategori memakai nilai asli DB; tampilan diterjemahkan lewat tc()
   const categories = useMemo(() => {
     const unique = Array.from(
       new Set(
@@ -183,12 +213,147 @@ export default function PortfolioScreen({ navigation }) {
 
   const handleOpenDetail = (item) => {
     setSelectedProduct(item);
+    setIsEditing(false);
     setModalVisible(true);
   };
 
   const handleCloseDetail = () => {
+    if (saving || deleting) return;
     setModalVisible(false);
+    setIsEditing(false);
     setSelectedProduct(null);
+  };
+
+  // --- MASUK MODE EDIT ---
+  const handleStartEdit = () => {
+    if (!selectedProduct) return;
+    setEditName(selectedProduct.name || "");
+    setEditPrice(
+      selectedProduct.price !== null && selectedProduct.price !== undefined
+        ? String(Math.round(selectedProduct.price))
+        : "",
+    );
+    setEditCategory(selectedProduct.category || "");
+    setEditDescription(selectedProduct.description || "");
+    setIsEditing(true);
+  };
+
+  // --- SIMPAN PERUBAHAN (UPDATE) ---
+  const handleSaveEdit = async () => {
+    if (!selectedProduct || !userData?.id) return;
+
+    const trimmedName = editName.trim();
+    if (!trimmedName) {
+      Alert.alert("Validasi", "Nama produk tidak boleh kosong.");
+      return;
+    }
+
+    const cleanedPrice = editPrice.replace(/[^0-9]/g, "");
+    const numericPrice = cleanedPrice ? Number(cleanedPrice) : null;
+    if (
+      numericPrice !== null &&
+      (!Number.isFinite(numericPrice) || numericPrice < 0)
+    ) {
+      Alert.alert("Validasi", "Harga harus berupa angka yang valid.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: trimmedName,
+        kategori: editCategory.trim() || selectedProduct.category || null,
+        price: numericPrice,
+        description: editDescription.trim(),
+      };
+
+      const { data, error } = await supabase
+        .from("products")
+        .update(payload)
+        .eq("id", selectedProduct.id)
+        .eq("id_user", userData.id)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+
+      const updated = normalizeProduct(data);
+      setProducts((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setSelectedProduct(updated);
+      setIsEditing(false);
+      Alert.alert("Berhasil", "Produk berhasil diperbarui.");
+    } catch (err) {
+      Alert.alert(
+        "Gagal Memperbarui",
+        err?.message || t("common.networkError"),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // --- KONFIRMASI & HAPUS PRODUK (DELETE) ---
+  const handleConfirmDelete = () => {
+    if (!selectedProduct) return;
+    Alert.alert(
+      "Hapus Produk?",
+      `Produk "${selectedProduct.name || t("common.defaultProduct")}" akan dihapus permanen dari katalog.`,
+      [
+        { text: "Batal", style: "cancel" },
+        {
+          text: "Hapus",
+          style: "destructive",
+          onPress: handleDeleteProduct,
+        },
+      ],
+    );
+  };
+
+  const handleDeleteProduct = async () => {
+    if (!selectedProduct || !userData?.id) return;
+    setDeleting(true);
+
+    try {
+      const { error } = await supabase
+        .from("products")
+        .delete()
+        .eq("id", selectedProduct.id)
+        .eq("id_user", userData.id);
+
+      if (error) throw error;
+
+      const storagePath = extractStoragePath(selectedProduct.imageUrl);
+      if (storagePath) {
+        await supabase.storage
+          .from("product-images")
+          .remove([storagePath])
+          .catch(() => {});
+      }
+
+      const deletedId = selectedProduct.id;
+      setProducts((prev) => prev.filter((item) => item.id !== deletedId));
+      setModalVisible(false);
+      setIsEditing(false);
+      setSelectedProduct(null);
+      Alert.alert("Berhasil", "Produk berhasil dihapus dari katalog.");
+    } catch (err) {
+      const msg = String(err?.message || "");
+      const isForeignKey =
+        err?.code === "23503" || msg.toLowerCase().includes("foreign key");
+
+      if (isForeignKey) {
+        Alert.alert(
+          "Tidak Bisa Dihapus",
+          "Produk ini tidak dapat dihapus karena sudah pernah dipesan oleh pelanggan. Anda tetap bisa mengubah nama, harga, atau deskripsinya melalui tombol Edit.",
+        );
+      } else {
+        Alert.alert("Gagal Menghapus", msg || t("common.networkError"));
+      }
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const renderProduct = ({ item }) => (
@@ -390,20 +555,26 @@ export default function PortfolioScreen({ navigation }) {
         }
       />
 
-      {/* Modal Detail Karya */}
+      {/* Modal Detail / Edit Karya */}
       <Modal
         visible={modalVisible}
         transparent
         animationType="slide"
         onRequestClose={handleCloseDetail}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{t("portfolio.modalTitle")}</Text>
+              <Text style={styles.modalTitle}>
+                {isEditing ? "Edit Produk" : t("portfolio.modalTitle")}
+              </Text>
               <TouchableOpacity
                 onPress={handleCloseDetail}
                 style={styles.modalCloseBtn}
+                disabled={saving || deleting}
               >
                 <Ionicons name="close" size={24} color="#6B7280" />
               </TouchableOpacity>
@@ -413,6 +584,7 @@ export default function PortfolioScreen({ navigation }) {
               <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.modalScroll}
+                keyboardShouldPersistTaps="handled"
               >
                 <View style={styles.modalHeroWrap}>
                   {selectedProduct.imageUrl ? (
@@ -432,74 +604,215 @@ export default function PortfolioScreen({ navigation }) {
                   )}
                 </View>
 
-                <View style={styles.modalInfoCard}>
-                  {selectedProduct.category ? (
-                    <Text style={styles.modalCategory}>
-                      {tc(selectedProduct.category)}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.modalProductName}>
-                    {selectedProduct.name || t("common.defaultProduct")}
-                  </Text>
-                  <Text style={styles.modalPrice}>
-                    {formatRupiah(
-                      selectedProduct.price,
-                      t("portfolio.priceNotSet"),
-                    )}
-                  </Text>
+                {!isEditing ? (
+                  <>
+                    <View style={styles.modalInfoCard}>
+                      {selectedProduct.category ? (
+                        <Text style={styles.modalCategory}>
+                          {tc(selectedProduct.category)}
+                        </Text>
+                      ) : null}
+                      <Text style={styles.modalProductName}>
+                        {selectedProduct.name || t("common.defaultProduct")}
+                      </Text>
+                      <Text style={styles.modalPrice}>
+                        {formatRupiah(
+                          selectedProduct.price,
+                          t("portfolio.priceNotSet"),
+                        )}
+                      </Text>
 
-                  <View style={styles.modalDivider} />
+                      <View style={styles.modalDivider} />
 
-                  <View style={styles.modalMetaRow}>
-                    <Text style={styles.modalMetaLabel}>
-                      {t("portfolio.categoryLabel")}
-                    </Text>
-                    <Text style={styles.modalMetaValue}>
-                      {selectedProduct.category
-                        ? tc(selectedProduct.category)
-                        : t("portfolio.uncategorized")}
-                    </Text>
-                  </View>
+                      <View style={styles.modalMetaRow}>
+                        <Text style={styles.modalMetaLabel}>
+                          {t("portfolio.categoryLabel")}
+                        </Text>
+                        <Text style={styles.modalMetaValue}>
+                          {selectedProduct.category
+                            ? tc(selectedProduct.category)
+                            : t("portfolio.uncategorized")}
+                        </Text>
+                      </View>
 
-                  <View style={styles.modalMetaRow}>
-                    <Text style={styles.modalMetaLabel}>
-                      {t("portfolio.priceLabel")}
-                    </Text>
-                    <Text style={styles.modalMetaValue}>
-                      {formatRupiah(
-                        selectedProduct.price,
-                        t("portfolio.priceNotSet"),
-                      )}
-                    </Text>
-                  </View>
+                      <View style={styles.modalMetaRow}>
+                        <Text style={styles.modalMetaLabel}>
+                          {t("portfolio.priceLabel")}
+                        </Text>
+                        <Text style={styles.modalMetaValue}>
+                          {formatRupiah(
+                            selectedProduct.price,
+                            t("portfolio.priceNotSet"),
+                          )}
+                        </Text>
+                      </View>
 
-                  <View style={styles.modalDivider} />
+                      <View style={styles.modalDivider} />
 
-                  <Text
-                    style={
-                      selectedProduct.description
-                        ? styles.modalDesc
-                        : styles.modalDescEmpty
-                    }
-                  >
-                    {selectedProduct.description ||
-                      t("portfolio.noDescription")}
-                  </Text>
-                </View>
+                      <Text
+                        style={
+                          selectedProduct.description
+                            ? styles.modalDesc
+                            : styles.modalDescEmpty
+                        }
+                      >
+                        {selectedProduct.description ||
+                          t("portfolio.noDescription")}
+                      </Text>
+                    </View>
 
-                <TouchableOpacity
-                  style={styles.closeBtn}
-                  onPress={handleCloseDetail}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.closeBtnText}>
-                    {t("portfolio.closeBtn")}
-                  </Text>
-                </TouchableOpacity>
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.editBtn}
+                        onPress={handleStartEdit}
+                        activeOpacity={0.85}
+                        disabled={deleting}
+                      >
+                        <Ionicons
+                          name="create-outline"
+                          size={18}
+                          color="#FFFFFF"
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={styles.editBtnText}>Edit</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.deleteBtn,
+                          deleting && styles.btnDisabled,
+                        ]}
+                        onPress={handleConfirmDelete}
+                        activeOpacity={0.85}
+                        disabled={deleting}
+                      >
+                        {deleting ? (
+                          <ActivityIndicator size="small" color="#B91C1C" />
+                        ) : (
+                          <>
+                            <Ionicons
+                              name="trash-outline"
+                              size={18}
+                              color="#B91C1C"
+                              style={{ marginRight: 6 }}
+                            />
+                            <Text style={styles.deleteBtnText}>Hapus</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.closeBtnOutline}
+                      onPress={handleCloseDetail}
+                      activeOpacity={0.85}
+                      disabled={deleting}
+                    >
+                      <Text style={styles.closeBtnOutlineText}>
+                        {t("portfolio.closeBtn")}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.modalInfoCard}>
+                      <Text style={styles.inputLabel}>Nama Produk</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editName}
+                        onChangeText={setEditName}
+                        placeholder="Contoh: Blazer Slim Fit"
+                        placeholderTextColor="#9CA3AF"
+                      />
+
+                      <Text style={styles.inputLabel}>Harga (Rp)</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editPrice}
+                        onChangeText={(text) =>
+                          setEditPrice(text.replace(/[^0-9]/g, ""))
+                        }
+                        placeholder="Contoh: 250000"
+                        placeholderTextColor="#9CA3AF"
+                        keyboardType="numeric"
+                      />
+
+                      <Text style={styles.inputLabel}>Kategori</Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.editCatRow}
+                      >
+                        {MODEL_CATEGORIES.map((cat) => {
+                          const active =
+                            editCategory.trim().toLowerCase() ===
+                            cat.toLowerCase();
+                          return (
+                            <TouchableOpacity
+                              key={cat}
+                              style={[
+                                styles.editCatChip,
+                                active && styles.editCatChipActive,
+                              ]}
+                              onPress={() => setEditCategory(cat)}
+                              activeOpacity={0.75}
+                            >
+                              <Text
+                                style={[
+                                  styles.editCatChipText,
+                                  active && styles.editCatChipTextActive,
+                                ]}
+                              >
+                                {tc(cat)}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+
+                      <Text style={styles.inputLabel}>Deskripsi</Text>
+                      <TextInput
+                        style={[styles.input, styles.textArea]}
+                        value={editDescription}
+                        onChangeText={setEditDescription}
+                        placeholder="Tambahkan detail bahan, ukuran, atau estimasi pengerjaan..."
+                        placeholderTextColor="#9CA3AF"
+                        multiline
+                        textAlignVertical="top"
+                      />
+                    </View>
+
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.cancelEditBtn}
+                        onPress={() => setIsEditing(false)}
+                        activeOpacity={0.85}
+                        disabled={saving}
+                      >
+                        <Text style={styles.cancelEditBtnText}>Batal</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.saveBtn, saving && styles.btnDisabled]}
+                        onPress={handleSaveEdit}
+                        activeOpacity={0.85}
+                        disabled={saving}
+                      >
+                        {saving ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Text style={styles.saveBtnText}>
+                            Simpan Perubahan
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
               </ScrollView>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -750,7 +1063,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 
-  // --- MODAL DETAIL KARYA ---
+  // --- MODAL DETAIL / EDIT KARYA ---
   modalBackdrop: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.45)",
@@ -793,11 +1106,11 @@ const styles = StyleSheet.create({
   },
   modalHeroImg: {
     width: "100%",
-    height: 260,
+    height: 240,
   },
   modalHeroFallback: {
     width: "100%",
-    height: 220,
+    height: 200,
     backgroundColor: "#F4ECEF",
     alignItems: "center",
     justifyContent: "center",
@@ -808,7 +1121,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E8DFE2",
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   modalCategory: {
     fontSize: 11,
@@ -858,16 +1171,133 @@ const styles = StyleSheet.create({
     color: "#9CA3AF",
     fontStyle: "italic",
   },
-  closeBtn: {
+
+  // --- TOMBOL CRUD ---
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 10,
+  },
+  editBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#642D40",
     borderRadius: 14,
-    paddingVertical: 14,
+    paddingVertical: 13,
+  },
+  editBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  deleteBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FEE2E2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 14,
+    paddingVertical: 13,
+  },
+  deleteBtnText: {
+    color: "#B91C1C",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  closeBtnOutline: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    borderRadius: 14,
+    paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
   },
-  closeBtnText: {
-    color: "#FFFFFF",
-    fontSize: 14.5,
+  closeBtnOutlineText: {
+    color: "#5C5256",
+    fontSize: 14,
     fontWeight: "700",
+  },
+
+  // --- FORM EDIT ---
+  inputLabel: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#642D40",
+    marginBottom: 6,
+    marginTop: 8,
+  },
+  input: {
+    backgroundColor: "#F9F6F6",
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: "#1F2937",
+  },
+  textArea: {
+    minHeight: 88,
+    paddingTop: 11,
+  },
+  editCatRow: {
+    paddingVertical: 4,
+    gap: 8,
+  },
+  editCatChip: {
+    backgroundColor: "#F9F6F6",
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  editCatChipActive: {
+    backgroundColor: "#642D40",
+    borderColor: "#642D40",
+  },
+  editCatChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#5C5256",
+  },
+  editCatChipTextActive: {
+    color: "#FFFFFF",
+  },
+  cancelEditBtn: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E8DFE2",
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelEditBtnText: {
+    color: "#5C5256",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  saveBtn: {
+    flex: 1.6,
+    backgroundColor: "#642D40",
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  btnDisabled: {
+    opacity: 0.6,
   },
 });
