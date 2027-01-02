@@ -145,6 +145,7 @@ def health_check():
 async def upload_product(
     name: str = Form(...),
     id_user: str = Form(...),
+    price: float = Form(None),
     file: UploadFile = File(...),
 ):
     try:
@@ -191,6 +192,7 @@ async def upload_product(
             "kategori": category,
             "image_url": img_url,
             "embedding": vector,
+            "price": round(price) if price is not None and price >= 0 else None,
         }
         db_response = supabase.table("products").insert(data).execute()
 

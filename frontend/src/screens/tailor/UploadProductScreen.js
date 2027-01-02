@@ -61,6 +61,7 @@ export default function UploadProductScreen({ route, navigation }) {
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
+  const [price, setPrice] = useState("");
 
   // halaman dibuka, otomatis cari tahu siapa user yang login
   useEffect(() => {
@@ -191,6 +192,12 @@ export default function UploadProductScreen({ route, navigation }) {
       const formData = new FormData();
       formData.append("name", trimmedName);
       formData.append("id_user", activeUserId);
+
+      const cleanedPrice = price.replace(/[^0-9]/g, "");
+      if (cleanedPrice) {
+        formData.append("price", cleanedPrice);
+      }
+
       formData.append("file", {
         uri: selectedImage.uri,
         name: selectedImage.fileName,
@@ -212,6 +219,7 @@ export default function UploadProductScreen({ route, navigation }) {
         : t("uploadProduct.unknownCategory");
 
       setName("");
+      setPrice("");
       setSelectedImage(null);
 
       Alert.alert(
@@ -285,6 +293,18 @@ export default function UploadProductScreen({ route, navigation }) {
               value={name}
               onChangeText={setName}
               editable={!loading}
+              returnKeyType="done"
+            />
+
+            <Text style={styles.label}>Harga Produk (Rp)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Contoh: 250000"
+              placeholderTextColor="#9CA3AF"
+              value={price}
+              onChangeText={(text) => setPrice(text.replace(/[^0-9]/g, ""))}
+              editable={!loading}
+              keyboardType="numeric"
               returnKeyType="done"
             />
 
